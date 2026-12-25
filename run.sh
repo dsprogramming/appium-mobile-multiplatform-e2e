@@ -12,7 +12,7 @@
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 
-every_language=(java python typescript)
+every_language=(java python ruby typescript)
 
 usage() {
 	echo "Usage: ./run.sh ios|android|all [--lang $(IFS="|"; echo "${every_language[*]}")|all] [--parallel] [--build] [--only NAME]" >&2
@@ -149,6 +149,17 @@ test_typescript() {
 	mkdir -p "$results/typescript"
 	(cd typescript && E2E_PLATFORM="$1" node --test --test-concurrency=1 ${only:+--test-name-pattern="$only"} \
 		--test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination="$results/typescript/$1.xml" "test/*.test.ts")
+}
+
+prepare_ruby() {
+	export BUNDLE_GEMFILE="$PWD/ruby/Gemfile" BUNDLE_PATH="$PWD/ruby/vendor/bundle" BUNDLE_FROZEN=true
+	bundle check >/dev/null 2>&1 && return
+	echo "Installing the Ruby gems into ruby/vendor/bundle/"
+	bundle install --quiet
+}
+
+test_ruby() {
+	(cd ruby && E2E_PLATFORM="$1" bundle exec rspec --format progress --format RspecJunitFormatter --out "$results/ruby/$1.xml" ${only:+--example-matches "$only"})
 }
 
 results="$PWD/build/test-results"

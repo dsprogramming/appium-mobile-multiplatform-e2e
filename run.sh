@@ -59,7 +59,9 @@ export APPIUM_HOME="$PWD/server"
 mkdir -p build
 
 # The Java that Gradle needs for the Java and Kotlin suites; the Android project chooses its own.
+# A JAVA_HOME that is Java 25 already is kept, which is how CI names it and the only way on Linux.
 use_java() {
+	if grep -qs '^JAVA_VERSION="25' "${JAVA_HOME:-}/release"; then return; fi
 	if ! JAVA_HOME="$(/usr/libexec/java_home -F -v 25 2>/dev/null)"; then
 		echo "Java 25 is missing: install it from https://adoptium.net/temurin/releases/?version=25" >&2
 		return 1

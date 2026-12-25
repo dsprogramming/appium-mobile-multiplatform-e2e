@@ -1,5 +1,7 @@
 # RouteReady Mobile E2E
 
+[![E2E](https://github.com/dsprogramming/appium-mobile-multiplatform-e2e/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/dsprogramming/appium-mobile-multiplatform-e2e/actions/workflows/e2e.yml)
+
 One Appium test suite, written in several languages, that runs the same user journeys on two native apps: [RouteReady for iOS](https://github.com/dsprogramming/swiftui-uikit-server-driven-onboarding-claude-code) in SwiftUI and UIKit, and [RouteReady for Android](https://github.com/dsprogramming/kotlin-compose-server-driven-onboarding-maestro) in Jetpack Compose.
 
 Sixteen scenarios run on both apps from the same code, about three minutes for both platforms at once.
@@ -40,6 +42,28 @@ Every language has the same scenarios with the same names, in the style of that 
 `--only` runs the scenarios whose name matches, in the form the test runner of the language takes: `StepRulesTest` or `"*goingBack*"` for Java, `"*going back*"` for Kotlin, `going_back` for Python, `GoingBack` for C# and `"going back"` for the languages where a name is a sentence.
 The script starts Appium, runs the scenarios, and stops Appium.
 The Android emulator starts by itself and stays open afterwards.
+
+## Run it on GitHub
+
+| When | What runs |
+|---|---|
+| A push to `main` or a pull request, unless it changes only Markdown | Java on both platforms |
+| Every Monday | Every language on both platforms |
+| By hand | Any language, or all of them, on one platform or on both |
+
+By hand, open [Actions > E2E](https://github.com/dsprogramming/appium-mobile-multiplatform-e2e/actions/workflows/e2e.yml), press **Run workflow**, and choose the language and the platform.
+The same from a terminal:
+
+```bash
+gh workflow run e2e.yml -f language=python
+gh workflow run e2e.yml -f language=ruby -f platform=android
+gh workflow run e2e.yml -f language=all
+```
+
+Runs started by hand do not cancel each other, so several languages can be started in a row.
+Each language and platform is a job of its own, and keeps its results, screenshots, and the Appium log for 14 days.
+
+The apps are not built there: they are the debug builds from the releases named at the top of [`e2e.yml`](.github/workflows/e2e.yml), so a new release of an app is tested once its version is changed in that file.
 
 ## What it needs
 

@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Run the suite in any language with one short command, on this computer or on GitHub.
+
+Usage:
+  ./e2e                        # asks where, in which language and on which platform
+  ./e2e local python           # Python on both platforms, on this computer
+  ./e2e local python ios       # the same on one platform
+  ./e2e ci ruby android        # Ruby on Android, on GitHub: shows the command, starts after one "y" and waits
+  ./e2e ci all                 # every language on GitHub
+  ./e2e local java ios --only StepRulesTest   # options go to run.sh, or to hb ci
+  ./e2e --self-test            # check this script without starting anything
+
+What is left out takes its default: Java, and both platforms.
+On this computer it starts run.sh; on GitHub it starts "hb ci" of the Mobile Team Handbook, which asks before it starts anything.
+The languages and the platforms come from the manual inputs of the workflow, so they are not listed here once more.
+"""
+
+import contextlib
+import io
+import os
+import re
+import shlex
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+WORKFLOW = Path(".github/workflows/e2e.yml")
+HB = Path("scripts/handbook/hb")
+PLACES = {"local": "on this computer", "ci": "on GitHub"}
+
+
+class Stop(Exception):
+    """A problem the person has to solve; its text is the whole message."""
+
+
+def choices(text):
+    """The inputs of workflow_dispatch that are a choice, in the order they are written: {name: (options, default)}."""
+    def depth(row):
+        return len(row) - len(row.lstrip())
+
+    def value(raw):
+        return raw.strip().strip("\"'")
+
+    rows = [re.sub(r"(^|\s)#.*", "", row).rstrip() for row in text.splitlines()]
+    rows = [row for row in rows if row.strip()]
+
+    def under(rows, key):
+        """The rows inside the first "key:"."""
+        for number, row in enumerate(rows):
+            if row.strip() == f"{key}:":
+                inside = rows[number + 1:]
+                end = next((n for n, r in enumerate(inside) if depth(r) <= depth(row)), len(inside))
+                return inside[:end]
+        return []
+
+    inputs = under(under(rows, "workflow_dispatch"), "inputs")
+    found = {}
+    for row in inputs:
+        if depth(row) != depth(inputs[0]):
+            continue
+        name = row.strip().rstrip(":")
+        body = under(inputs, name)
+        fields = dict(re.match(r"\s*([\w-]+):\s*(.*)", r).groups() for r in body if re.match(r"\s*[\w-]+:", r))
+        if value(fields.get("type", "")) != "choice":
+            continue
+        inline = re.fullmatch(r"\[(.*)\]", fields.get("options", ""))
+        options = inline[1].split(",") if inline else [r.strip()[2:] for r in under(body, "options")]
+        options = [value(option) for option in options]
+        found[name] = (options, value(fields.get("default", "")) or options[0])
+    return found
+
+
+def settle(words, inputs):
+    """Gives every word to the first input that has it as an option and has no value yet; the rest take their defaults."""
+    chosen = {}
+    for word in words:
+        name = next((n for n, (options, _) in inputs.items() if n not in chosen and word in options), None)
+        if name is None:
+            known = "\n".join(f"  {n}: {', '.join(options)}" for n, (options, _) in inputs.items())
+            raise Stop(f'"{word}" does not fit here. One of each can be given:\n{known}')
+        chosen[name] = word
+    return {name: chosen.get(name, default) for name, (_, default) in inputs.items()}
+
+
+def ask(title, options, default, read=input):
+    """A numbered list; the answer is a number, a name, or Enter for the default."""
+    print(f"\n{title}:")
+    width = max(map(len, options))
+    for number, option in enumerate(options, 1):
+        notes = [options[option]] if isinstance(options, dict) else []
+        notes += ["(Enter)"] if option == default else []
+        print(f"  {number}  {option:{width}}  {' '.join(notes)}".rstrip())
+    names = list(options)
+    while True:
+        try:
+            said = read("> ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            raise Stop("\nNothing was started.") from None
+        if not said:
+            return default
+        if said in names:
+            return said
+        if re.fullmatch(r"[0-9]+", said) and 1 <= int(said) <= len(names):
+            return names[int(said) - 1]
+        print(f"Type a number from 1 to {len(names)}.")
+
+
+def command(place, chosen, extra):
+    if place == "local":
+        return ["./run.sh", chosen["platform"], "--lang", chosen["language"], *extra]
+    inputs = [part for name, value in chosen.items() for part in ("--input", f"{name}={value}")]
+    return [f"./{HB}", "ci", "--start", "--workflow", WORKFLOW.name, *inputs, *extra]
+
+
+def plan(arguments, inputs, person, read=input):
+    """The command for what was typed, and for what was answered when something was left out."""
+    first = next((n for n, argument in enumerate(arguments) if argument.startswith("-")), len(arguments))
+    words, extra = [word.lower() for word in arguments[:first]], arguments[first:]
+    place = words.pop(0) if words and words[0] in PLACES else None
+    chosen = settle(words, inputs)
+    if place is None:
+        if not person:
+            raise Stop("Say where to run: ./e2e local or ./e2e ci. See ./e2e --help")
+        place = ask("Where", PLACES, "local", read)
+        if not words:
+            chosen = {name: ask(name.capitalize(), options, default, read) for name, (options, default) in inputs.items()}
+    return command(place, chosen, extra)
+
+
+def self_test():
+    wrong = []
+
+    def expect(name, condition):
+        if not condition:
+            wrong.append(name)
+
+    def refused(*arguments, person=False):
+        try:
+            plan(list(arguments), inputs, person)
+        except Stop as stop:
+            return str(stop)
+        return ""
+
+    def answered(*lines, arguments=()):
+        left = iter(lines)
+        with contextlib.redirect_stdout(io.StringIO()):
+            return " ".join(plan(list(arguments), inputs, True, lambda _: next(left)))
+
+    sample = """
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      note:
+        type: string
+      colour:   # a comment
+        type: choice
+        options:
+          - "red"
+          - blue
+      size:
+        type: choice
+        default: big
+        options: [small, big]
+jobs:
+  size:
+    type: choice
+"""
+    expect("both ways to write options are read", choices(sample) == {"colour": (["red", "blue"], "red"), "size": (["small", "big"], "big")})
+    expect("a workflow without inputs has no choices", choices("on:\n  workflow_dispatch:\njobs:\n") == {})
+
+    inputs = choices((ROOT / WORKFLOW).read_text(encoding="utf-8"))
+    expect("the workflow has a language and a platform", list(inputs) == ["language", "platform"])
+    script = (ROOT / "run.sh").read_text(encoding="utf-8")
+    languages = re.search(r"^every_language=\((.*)\)$", script, re.M)[1].split()
+    expect("run.sh and the workflow have the same languages", sorted([*languages, "all"]) == sorted(inputs["language"][0]))
+    expect("run.sh and the workflow have the same platforms", sorted(inputs["platform"][0]) == ["all", "android", "ios"])
+
+    def typed(*arguments):
+        return " ".join(plan(list(arguments), inputs, False))
+
+    for language in inputs["language"][0]:
+        for platform in inputs["platform"][0]:
+            expect(f"{language} on {platform} runs here", typed("local", language, platform) == f"./run.sh {platform} --lang {language}")
+            expect(f"{language} on {platform} runs on GitHub", typed("ci", language, platform)
+                   == f"./{HB} ci --start --workflow e2e.yml --input language={language} --input platform={platform}")
+    expect("the order does not matter", typed("local", "ios", "python") == typed("local", "python", "ios"))
+    expect("defaults are used", typed("local") == "./run.sh all --lang java" and typed("local", "ios") == "./run.sh ios --lang java")
+    expect("one all is every language", typed("local", "all") == "./run.sh all --lang all")
+    expect("options are passed on", typed("local", "java", "ios", "--only", "Step Rules") == "./run.sh ios --lang java --only Step Rules")
+    expect("a wrong word is explained", "typescript" in refused("local", "swift") and "does not fit" in refused("local", "java", "ruby"))
+    expect("without a person the place has to be named", "./e2e local" in refused("python"))
+    expect("the lists can be answered", answered("2", "3", "ios") == typed("ci", "python", "ios"))
+    expect("Enter takes the defaults", answered("", "", "") == typed("local"))
+    expect("a wrong number is asked again", answered("9", "0", "2", "", "") == typed("ci"))
+    expect("only the place is asked when the rest is typed", answered("1", arguments=["ruby"]) == typed("local", "ruby"))
+
+    for name in wrong:
+        print(f"FAIL {name}")
+    if not wrong:
+        print("e2e self-test: the lists, the words, the defaults and the commands work")
+    return 1 if wrong else 0
+
+
+def main():
+    arguments = sys.argv[1:]
+    if arguments and arguments[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    if arguments == ["--self-test"]:
+        return self_test()
+    os.chdir(ROOT)
+    chosen = plan(arguments, choices(WORKFLOW.read_text(encoding="utf-8")), sys.stdin.isatty())
+    if chosen[0] == f"./{HB}" and not HB.exists():
+        raise Stop(f"{HB} is missing: connect the module ci of https://github.com/dsprogramming/mobile-team-handbook")
+    print(f"\n{shlex.join(chosen)}\n", flush=True)
+    os.execv(chosen[0], chosen)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Stop as stop:
+        print(stop, file=sys.stderr)
+        sys.exit(2)

@@ -1,7 +1,7 @@
 name: E2E
 
 # Java runs by itself on every change; every language runs once a week; a person can run any of them at any time:
-# Actions > E2E > Run workflow, or `gh workflow run e2e.yml -f language=python -f platform=android`.
+# Actions > E2E > Run workflow, or `./e2e ci python android`.
 run-name: >-
   ${{ github.event_name == 'workflow_dispatch' && format('{0} on {1}', inputs.language, inputs.platform == 'all' && 'Android and iOS' || inputs.platform)
   || github.event_name == 'schedule' && 'Every language, weekly' || '' }}
@@ -54,6 +54,9 @@ jobs:
 
       - name: Check that every language has the same scenarios
         run: node check-scenarios.mjs
+
+      - name: Check the e2e command
+        run: ./e2e --self-test
 
       - name: Choose the languages
         id: languages

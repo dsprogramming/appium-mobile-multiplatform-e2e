@@ -27,6 +27,15 @@ Every language has the same scenarios with the same names, in the style of that 
 
 ## Run it
 
+The shortest way asks where to run, in which language and on which platform:
+
+```bash
+./e2e
+```
+
+The same in one line is `./e2e local python ios` for this computer and `./e2e ci python ios` for GitHub.
+On this computer it starts `run.sh`, which has more options:
+
 ```bash
 ./run.sh ios --build
 ./run.sh android --build
@@ -51,14 +60,18 @@ The Android emulator starts by itself and stays open afterwards.
 | Every Monday | Every language on both platforms |
 | By hand | Any language, or all of them, on one platform or on both |
 
-By hand, open [Actions > E2E](https://github.com/dsprogramming/appium-mobile-multiplatform-e2e/actions/workflows/e2e.yml), press **Run workflow**, and choose the language and the platform.
-The same from a terminal:
+By hand, use the short command, which shows what it is going to start, starts it after one `y`, waits, and explains a failure:
 
 ```bash
-gh workflow run e2e.yml -f language=python
-gh workflow run e2e.yml -f language=ruby -f platform=android
-gh workflow run e2e.yml -f language=all
+./e2e ci python
+./e2e ci ruby android
+./e2e ci all
 ```
+
+It works through the scripts of the [Mobile Team Handbook](https://github.com/dsprogramming/mobile-team-handbook) in `scripts/handbook`, which are updated with `scripts/handbook/hb update` and not edited here.
+`scripts/handbook/hb ci --list` shows the last runs, and `scripts/handbook/hb ci --report` explains the last failure.
+
+The same without a terminal: open [Actions > E2E](https://github.com/dsprogramming/appium-mobile-multiplatform-e2e/actions/workflows/e2e.yml), press **Run workflow**, and choose the language and the platform.
 
 Runs started by hand do not cancel each other, so several languages can be started in a row.
 Each language and platform is a job of its own, and keeps its results, screenshots, and the Appium log for 14 days.
@@ -118,8 +131,12 @@ typescript/  the suite in TypeScript
 ruby/        the suite in Ruby
 kotlin/      the suite in Kotlin
 csharp/      the suite in C#
-run.sh
+scripts/     the handbook scripts for CI
+e2e          the short command for every run
+run.sh       the run on this computer
 ```
+
+What comes next is in the [roadmap](ROADMAP.md).
 
 Each language has the same three layers:
 

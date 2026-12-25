@@ -20,15 +20,38 @@ The Android emulator starts by itself and stays open afterwards.
 
 | Tool | Version |
 |---|---|
-| macOS with Xcode and an iOS simulator | iPhone 17 Pro with iOS 26.5 by default |
-| Android SDK with an emulator | `Medium_Phone_API_36.1` by default |
-| Java | 17 |
+| macOS with Xcode | Any iPhone simulator |
+| Android SDK | Any emulator |
+| Java | 25, for example [Eclipse Temurin](https://adoptium.net/temurin/releases/?version=25) |
 | Node.js | 22.22.2 or later, 24.15 or later, or 26 |
 
 Appium 4.1.0 and its two drivers are pinned in `server/` and are installed there on the first run, not globally.
 
-Both app projects are expected next to this folder.
-Other paths and devices are set in [`config/e2e.properties`](config/e2e.properties) or in the environment, for example `E2E_IOS_DEVICE="iPhone Air" E2E_IOS_VERSION=27.2 ./run.sh ios`.
+Both app projects are expected next to this folder; other paths are set in [`config/e2e.properties`](config/e2e.properties).
+
+## Which device it uses
+
+The suite takes the first of these that exists, and prints its name:
+
+1. the device named in the settings;
+2. an iPhone simulator or an Android emulator that is already running;
+3. any other one on this computer, which Appium starts.
+
+A connected Android phone is used only when it is named by its serial number.
+
+Name a device for one run in the environment:
+
+```bash
+E2E_IOS_DEVICE="iPhone Air" E2E_IOS_VERSION=26.5 ./run.sh ios
+```
+
+Name it for every run on this computer in `config/local.properties`, which Git ignores:
+
+```properties
+ios.device=iPhone 17 Pro
+ios.version=26.5
+android.device=Medium_Phone_API_36.1
+```
 
 ## How it is built
 

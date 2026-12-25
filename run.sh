@@ -4,7 +4,7 @@
 # Usage: ./run.sh ios|android|all [--build]
 #
 # --build builds the app from its project first; without it the last build is tested, even an old one.
-# The paths and the devices are in config/e2e.properties.
+# The paths and the devices are in config/e2e.properties, and config/local.properties overrides them for one computer.
 
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
@@ -22,14 +22,19 @@ case "${2:-}" in
 	*) usage ;;
 esac
 
-# The same rule as in Config.java: an environment variable wins over the file.
+# The same rule as in Config.java: an environment variable wins over local.properties, which wins over e2e.properties.
 setting() {
 	local variable
 	variable="E2E_$(printf '%s' "$1" | tr 'a-z.' 'A-Z_')"
-	if [ -n "${!variable:-}" ]; then printf '%s' "${!variable}"; else sed -n "s/^$1=//p" config/e2e.properties; fi
+	if [ -n "${!variable:-}" ]; then printf '%s' "${!variable}"; return; fi
+	cat config/e2e.properties config/local.properties 2>/dev/null | sed -n "s/^$1=//p" | tail -1
 }
 
-export JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home -v 17)}"
+if ! JAVA_HOME="$(/usr/libexec/java_home -F -v 25 2>/dev/null)"; then
+	echo "Java 25 is missing: install it from https://adoptium.net/temurin/releases/?version=25" >&2
+	exit 1
+fi
+export JAVA_HOME
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 export APPIUM_HOME="$PWD/server"
 mkdir -p build

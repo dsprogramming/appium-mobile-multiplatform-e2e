@@ -16,12 +16,20 @@ import org.openqa.selenium.WebElement;
 /** Everything that differs between the two platforms; screens and scenarios know nothing about it. */
 public enum Platform {
     IOS {
+        private IosDevice device;
+
         @Override
         AppiumDriver open(URL server) {
+            if (device == null) {
+                device = IosDevice.choose(Config.optional("ios.device"), Config.optional("ios.version"));
+                System.err.println("Device: " + device);
+            }
             return new IOSDriver(server, new XCUITestOptions()
                     .setApp(Config.app("ios.app"))
-                    .setDeviceName(Config.get("ios.device"))
-                    .setPlatformVersion(Config.get("ios.version"))
+                    // Appium starts this simulator when it is not running yet.
+                    .setUdid(device.udid())
+                    .setDeviceName(device.name())
+                    .setPlatformVersion(device.version())
                     // The first session builds WebDriverAgent, which takes minutes rather than seconds.
                     .setWdaLaunchTimeout(Duration.ofMinutes(5)));
         }
@@ -42,14 +50,24 @@ public enum Platform {
     },
 
     ANDROID {
+        private AndroidDevice device;
+
         @Override
         AppiumDriver open(URL server) {
-            AndroidDriver driver = new AndroidDriver(server, new UiAutomator2Options()
-                    .setApp(Config.app("android.app"))
-                    // Appium starts this emulator when it is not running yet.
-                    .setAvd(Config.get("android.avd"))
-                    .setAvdLaunchTimeout(Duration.ofMinutes(3))
-                    .setAvdReadyTimeout(Duration.ofMinutes(3)));
+            if (device == null) {
+                device = AndroidDevice.choose(Config.optional("android.device"));
+                System.err.println("Device: " + device);
+            }
+            UiAutomator2Options options = new UiAutomator2Options().setApp(Config.app("android.app"));
+            if (device.serial().isEmpty()) {
+                // Appium starts the emulator, or finds it by this name when an earlier scenario has started it.
+                options.setAvd(device.name())
+                        .setAvdLaunchTimeout(Duration.ofMinutes(3))
+                        .setAvdReadyTimeout(Duration.ofMinutes(3));
+            } else {
+                options.setUdid(device.serial());
+            }
+            AndroidDriver driver = new AndroidDriver(server, options);
             // Compose publishes a test tag as it is written, while the driver would look for "<package>:id/<tag>".
             driver.setSetting("disableIdLocatorAutocompletion", true);
             return driver;

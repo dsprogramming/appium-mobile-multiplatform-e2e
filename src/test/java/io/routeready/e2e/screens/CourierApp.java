@@ -124,7 +124,7 @@ public final class CourierApp {
         try {
             waitUntil("the option is chosen", REACTION, () -> platform.isChosen(driver.findElement(option)));
             return true;
-        } catch (TimeoutException error) {
+        } catch (TimeoutException _) {
             return false;
         }
     }
@@ -158,6 +158,6 @@ public final class CourierApp {
                 .pollingEvery(Duration.ofMillis(200))
                 .withMessage(() -> "Waited until " + what)
                 .ignoring(StaleElementReferenceException.class)
-                .until(ignored -> condition.getAsBoolean());
+                .until(_ -> condition.getAsBoolean());
     }
 }

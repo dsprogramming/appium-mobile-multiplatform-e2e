@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Check that every language has the same scenarios
-        run: node check-scenarios.mjs
+        run: node scripts/check-scenarios.mjs
 
       - name: Check the e2e command
         run: ./e2e --self-test
@@ -111,7 +111,7 @@ jobs:
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./run.sh android --lang "$SUITE_LANGUAGE"
+          script: scripts/run.sh android --lang "$SUITE_LANGUAGE"
 
       - name: Upload the results
         if: ${{ !cancelled() }}
@@ -158,16 +158,16 @@ jobs:
       # Both are slow on this machine, and inside the first scenario they could run into the time limits of Appium.
       - name: Start the simulator and build WebDriverAgent
         run: |
-          node server/session.mjs ios
+          node shared/server/session.mjs ios
           udid="$(jq -r '.capabilities["appium:udid"]' build/session-ios.json)"
           version="$(jq -r '.capabilities["appium:platformVersion"]' build/session-ios.json)"
           xcrun simctl bootstatus "$udid" -b
-          node server/node_modules/appium-xcuitest-driver/scripts/build-wda.mjs --name "$E2E_IOS_DEVICE" --sdk "$version"
+          node shared/server/node_modules/appium-xcuitest-driver/scripts/build-wda.mjs --name "$E2E_IOS_DEVICE" --sdk "$version"
 
       - name: Run the scenarios
         env:
           SUITE_LANGUAGE: ${{ matrix.language }}
-        run: ./run.sh ios --lang "$SUITE_LANGUAGE"
+        run: scripts/run.sh ios --lang "$SUITE_LANGUAGE"
 
       - name: Upload the results
         if: ${{ !cancelled() }}

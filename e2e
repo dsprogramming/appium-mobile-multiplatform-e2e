@@ -7,11 +7,11 @@ Usage:
   ./e2e local python ios       # the same on one platform
   ./e2e ci ruby android        # Ruby on Android, on GitHub: shows the command, starts after one "y" and waits
   ./e2e ci all                 # every language on GitHub
-  ./e2e local java ios --only StepRulesTest   # options go to run.sh, or to hb ci
+  ./e2e local java ios --only StepRulesTest   # options go to scripts/run.sh, or to hb ci
   ./e2e --self-test            # check this script without starting anything
 
 What is left out takes its default: Java, and both platforms.
-On this computer it starts run.sh; on GitHub it starts "hb ci" of the Mobile Team Handbook, which asks before it starts anything.
+On this computer it starts scripts/run.sh; on GitHub it starts "hb ci" of the Mobile Team Handbook, which asks before it starts anything.
 The languages and the platforms come from the manual inputs of the workflow, so they are not listed here once more.
 """
 
@@ -25,6 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 WORKFLOW = Path(".github/workflows/e2e.yml")
+RUN = Path("scripts/run.sh")
 HB = Path("scripts/handbook/hb")
 PLACES = {"local": "on this computer", "ci": "on GitHub"}
 
@@ -107,7 +108,7 @@ def ask(title, options, default, read=input):
 
 def command(place, chosen, extra):
     if place == "local":
-        return ["./run.sh", chosen["platform"], "--lang", chosen["language"], *extra]
+        return [f"./{RUN}", chosen["platform"], "--lang", chosen["language"], *extra]
     inputs = [part for name, value in chosen.items() for part in ("--input", f"{name}={value}")]
     return [f"./{HB}", "ci", "--start", "--workflow", WORKFLOW.name, *inputs, *extra]
 
@@ -171,7 +172,7 @@ jobs:
 
     inputs = choices((ROOT / WORKFLOW).read_text(encoding="utf-8"))
     expect("the workflow has a language and a platform", list(inputs) == ["language", "platform"])
-    script = (ROOT / "run.sh").read_text(encoding="utf-8")
+    script = (ROOT / RUN).read_text(encoding="utf-8")
     languages = re.search(r"^every_language=\((.*)\)$", script, re.M)[1].split()
     expect("run.sh and the workflow have the same languages", sorted([*languages, "all"]) == sorted(inputs["language"][0]))
     expect("run.sh and the workflow have the same platforms", sorted(inputs["platform"][0]) == ["all", "android", "ios"])
@@ -181,13 +182,13 @@ jobs:
 
     for language in inputs["language"][0]:
         for platform in inputs["platform"][0]:
-            expect(f"{language} on {platform} runs here", typed("local", language, platform) == f"./run.sh {platform} --lang {language}")
+            expect(f"{language} on {platform} runs here", typed("local", language, platform) == f"./{RUN} {platform} --lang {language}")
             expect(f"{language} on {platform} runs on GitHub", typed("ci", language, platform)
                    == f"./{HB} ci --start --workflow e2e.yml --input language={language} --input platform={platform}")
     expect("the order does not matter", typed("local", "ios", "python") == typed("local", "python", "ios"))
-    expect("defaults are used", typed("local") == "./run.sh all --lang java" and typed("local", "ios") == "./run.sh ios --lang java")
-    expect("one all is every language", typed("local", "all") == "./run.sh all --lang all")
-    expect("options are passed on", typed("local", "java", "ios", "--only", "Step Rules") == "./run.sh ios --lang java --only Step Rules")
+    expect("defaults are used", typed("local") == f"./{RUN} all --lang java" and typed("local", "ios") == f"./{RUN} ios --lang java")
+    expect("one all is every language", typed("local", "all") == f"./{RUN} all --lang all")
+    expect("options are passed on", typed("local", "java", "ios", "--only", "Step Rules") == f"./{RUN} ios --lang java --only Step Rules")
     expect("a wrong word is explained", "typescript" in refused("local", "swift") and "does not fit" in refused("local", "java", "ruby"))
     expect("without a person the place has to be named", "./e2e local" in refused("python"))
     expect("the lists can be answered", answered("2", "3", "ios") == typed("ci", "python", "ios"))

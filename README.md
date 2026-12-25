@@ -1,23 +1,117 @@
-# RouteReady Mobile E2E
+<div align="center">
+
+# 📱 Appium Mobile Multiplatform E2E
+
+### One test suite for two native apps, written in six languages
+
+The same 16 user journeys run on iOS, in SwiftUI and UIKit, and on Android, in Jetpack Compose.<br/>
+Same scenarios, same names, same locators, in the style of each language.
+
+**[Quick start](#-quick-start)** ·
+**[Languages](#-six-languages)** ·
+**[What it proves](#-what-it-proves)** ·
+**[Architecture](#-architecture)** ·
+**[CI](#-ci-on-github)** ·
+**[Roadmap](docs/ROADMAP.md)**
 
 [![E2E](https://github.com/dsprogramming/appium-mobile-multiplatform-e2e/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/dsprogramming/appium-mobile-multiplatform-e2e/actions/workflows/e2e.yml)
+[![Appium](https://img.shields.io/badge/Appium-4.1.0-662D91?logo=appium&logoColor=white)](shared/server/package.json)
+[![iOS](https://img.shields.io/badge/iOS-XCUITest-lightgrey?logo=apple&logoColor=white)](https://github.com/dsprogramming/swiftui-uikit-server-driven-onboarding-claude-code)
+[![Android](https://img.shields.io/badge/Android-UiAutomator2-34A853?logo=android&logoColor=white)](https://github.com/dsprogramming/kotlin-compose-server-driven-onboarding-maestro)
+[![Scenarios](https://img.shields.io/badge/scenarios-16%20in%20every%20language-2EA44F)](#-what-it-proves)
 
-One Appium test suite, written in several languages, that runs the same user journeys on two native apps: [RouteReady for iOS](https://github.com/dsprogramming/swiftui-uikit-server-driven-onboarding-claude-code) in SwiftUI and UIKit, and [RouteReady for Android](https://github.com/dsprogramming/kotlin-compose-server-driven-onboarding-maestro) in Jetpack Compose.
+[![Java](https://img.shields.io/badge/Java-25%20%C2%B7%20JUnit%206-E76F00?logo=openjdk&logoColor=white)](suites/java)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.5%20%C2%B7%20JUnit%206-7F52FF?logo=kotlin&logoColor=white)](suites/kotlin)
+[![Python](https://img.shields.io/badge/Python-3.10%2B%20%C2%B7%20pytest%209-3776AB?logo=python&logoColor=white)](suites/python)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7%20%C2%B7%20WebdriverIO-3178C6?logo=typescript&logoColor=white)](suites/typescript)
+[![Ruby](https://img.shields.io/badge/Ruby-3.3%2B%20%C2%B7%20RSpec%203-CC342D?logo=ruby&logoColor=white)](suites/ruby)
+[![C#](https://img.shields.io/badge/C%23-14%20%C2%B7%20NUnit%205-512BD4?logo=dotnet&logoColor=white)](suites/csharp)
 
-Sixteen scenarios run on both apps from the same code, about three minutes for both platforms at once.
+</div>
+
+| iOS: SwiftUI and UIKit | Android: Jetpack Compose |
+|:---:|:---:|
+| <img src="docs/images/transport-ios.png" width="240" alt="The transport step on an iPhone, with Car selected"> | <img src="docs/images/transport-android.png" width="240" alt="The transport step on an Android phone, with Bicycle selected"> |
+
+## 📑 Contents
+
+- [✨ At a glance](#-at-a-glance)
+- [🚀 Quick start](#-quick-start)
+- [🌍 Six languages](#-six-languages)
+- [🎯 What it proves](#-what-it-proves)
+- [🧱 Architecture](#-architecture)
+- [🤖 CI on GitHub](#-ci-on-github)
+- [📁 Repository structure](#-repository-structure)
+- [📚 Documentation](#-documentation)
+- [🔗 Related projects](#-related-projects)
+- [📄 License](#-license)
+
+## ✨ At a glance
+
+- **Two native apps, one suite.** Both apps give their elements the same identifiers, so one locator finds an element on either platform.
+- **Six languages, one set of scenarios.** [A script](scripts/check-scenarios.mjs) proves that no language misses a scenario or adds one of its own.
+- **Results, not appearances.** A scenario checks the exact number of weekly stops, with the arithmetic in a comment beside it.
+- **A server's configuration is part of the test.** Scenarios replace the configuration of the app, including with a broken one.
+- **One command for every run.** `./e2e` starts any language on any platform, on this computer or on GitHub.
+- **Everything is pinned.** Appium, its drivers, and the packages of every language have exact versions, and nothing is installed globally.
+
+This is what a scenario looks like, here in Python:
+
+```python
+def test_a_courier_completes_a_plan_from_welcome_to_the_end(app: CourierApp):
+    app.open()
+    app.start_planning()
+    app.choose_transport(BICYCLE)
+    app.confirm_equipment(BICYCLE_EQUIPMENT)
+    app.choose_service_area(CITY_CENTER)
+    app.enter_weekly_hours("20")
+
+    # 20 hours × 2.4 stops an hour × 0.85 for a bicycle × 1.2 in the city center = 48.96, rounded down once.
+    app.expect(Screen.CAPACITY_SUMMARY)
+    app.expect_estimated_stops(48)
+```
+
+## 🚀 Quick start
+
+It needs macOS with Xcode, an Android emulator, Node.js, and the tools of the language you choose; [RUNNING.md](docs/RUNNING.md#what-it-needs) has the versions.
+Both app projects are expected next to this folder, at the release named in [`e2e.yml`](.github/workflows/e2e.yml); the newer iOS code already has the next version of the flow, which this suite does not test yet.
+
+```bash
+./e2e
+```
+
+It asks where to run, in which language, and on which platform.
+The first run needs the apps, so build them with `--build`:
+
+```bash
+./e2e local java ios --build
+```
+
+The same in one line for other languages and platforms:
+
+| Command | What it runs |
+|---|---|
+| `./e2e local python ios` | Python on iOS, on this computer |
+| `./e2e local java all --parallel` | Java on both platforms at the same time |
+| `./e2e ci ruby android` | Ruby on Android, on GitHub |
+| `./e2e ci all` | Every language on both platforms, on GitHub |
+
+[RUNNING.md](docs/RUNNING.md) has every option, the choice of a device, and where to look when a run fails.
+
+## 🌍 Six languages
 
 | Language | Appium client | Test runner |
 |---|---|---|
-| [Java](java/) 25 | [java-client](https://github.com/appium/java-client) 11.1.0 | JUnit 6 |
-| [Python](python/) 3.10 or later | [Appium-Python-Client](https://github.com/appium/python-client) 6.7.12 | pytest 9 |
-| [TypeScript](typescript/) 7 | [WebdriverIO](https://webdriver.io) 10.2.0 | The one in Node.js |
-| [Ruby](ruby/) 3.3 or later | [appium_lib_core](https://github.com/appium/ruby_lib_core) 14.5.1 | RSpec 3 |
-| [Kotlin](kotlin/) 2.5 | [java-client](https://github.com/appium/java-client) 11.1.0 | JUnit 6 |
-| [C#](csharp/) 14 | [Appium.WebDriver](https://github.com/appium/dotnet-client) 9.1.0 | NUnit 5 |
+| [Java](suites/java/) 25 | [java-client](https://github.com/appium/java-client) 11.1.0 | JUnit 6 |
+| [Kotlin](suites/kotlin/) 2.5 | [java-client](https://github.com/appium/java-client) 11.1.0 | JUnit 6 |
+| [Python](suites/python/) 3.10 or later | [Appium-Python-Client](https://github.com/appium/python-client) 6.7.12 | pytest 9 |
+| [TypeScript](suites/typescript/) 7 | [WebdriverIO](https://webdriver.io) 10.2.0 | The one in Node.js |
+| [Ruby](suites/ruby/) 3.3 or later | [appium_lib_core](https://github.com/appium/ruby_lib_core) 14.5.1 | RSpec 3 |
+| [C#](suites/csharp/) 14 | [Appium.WebDriver](https://github.com/appium/dotnet-client) 9.1.0 | NUnit 5 |
 
-Every language has the same scenarios with the same names, in the style of that language, and `check-scenarios.mjs` proves it.
+## 🎯 What it proves
 
-| Scenarios | What it proves |
+| Scenarios | What they prove |
 |---|---|
 | Complete plan | A courier reaches a completed plan of 48 weekly stops, cannot go back into it, and can plan another week from scratch |
 | Step rules | Each step withholds Continue until its answer is complete and within the limits |
@@ -25,120 +119,18 @@ Every language has the same scenarios with the same names, in the style of that 
 | Configuration | A configuration from the server reorders steps, changes limits and lists, and is discarded whole when it is broken |
 | Large text | Every step stays usable with accessibility text sizes |
 
-## Run it
+## 🧱 Architecture
 
-The shortest way asks where to run, in which language and on which platform:
-
-```bash
-./e2e
+```mermaid
+flowchart LR
+    subgraph language["Each language in suites/"]
+        S["Scenarios"] --> C["CourierApp"] --> P["Platform"]
+    end
+    D["session.mjs<br/>chooses the device"] --> P
+    P --> A["Appium"]
+    A -->|XCUITest| I["iOS app"]
+    A -->|UiAutomator2| R["Android app"]
 ```
-
-The same in one line is `./e2e local python ios` for this computer and `./e2e ci python ios` for GitHub.
-On this computer it starts `run.sh`, which has more options:
-
-```bash
-./run.sh ios --build
-./run.sh android --build
-./run.sh all
-./run.sh all --parallel
-./run.sh all --lang python
-./run.sh ios --only StepRulesTest
-```
-
-`--build` builds the app from its project first; without it the last build is tested, even an old one.
-`--parallel` runs both platforms at the same time, which takes about half as long; without it Android goes first and iOS second.
-`--lang` chooses the language, which is Java when it is left out; `--lang all` runs every language, one after another.
-`--only` runs the scenarios whose name matches, in the form the test runner of the language takes: `StepRulesTest` or `"*goingBack*"` for Java, `"*going back*"` for Kotlin, `going_back` for Python, `GoingBack` for C# and `"going back"` for the languages where a name is a sentence.
-The script starts Appium, runs the scenarios, and stops Appium.
-The Android emulator starts by itself and stays open afterwards.
-
-## Run it on GitHub
-
-| When | What runs |
-|---|---|
-| A push to `main` or a pull request, unless it changes only Markdown | Java on both platforms |
-| Every Monday | Every language on both platforms |
-| By hand | Any language, or all of them, on one platform or on both |
-
-By hand, use the short command, which shows what it is going to start, starts it after one `y`, waits, and explains a failure:
-
-```bash
-./e2e ci python
-./e2e ci ruby android
-./e2e ci all
-```
-
-It works through the scripts of the [Mobile Team Handbook](https://github.com/dsprogramming/mobile-team-handbook) in `scripts/handbook`, which are updated with `scripts/handbook/hb update` and not edited here.
-`scripts/handbook/hb ci --list` shows the last runs, and `scripts/handbook/hb ci --report` explains the last failure.
-
-The same without a terminal: open [Actions > E2E](https://github.com/dsprogramming/appium-mobile-multiplatform-e2e/actions/workflows/e2e.yml), press **Run workflow**, and choose the language and the platform.
-
-Runs started by hand do not cancel each other, so several languages can be started in a row.
-Each language and platform is a job of its own, and keeps its results, screenshots, and the Appium log for 14 days.
-
-The apps are not built there: they are the debug builds from the releases named at the top of [`e2e.yml`](.github/workflows/e2e.yml), so a new release of an app is tested once its version is changed in that file.
-
-## What it needs
-
-| Tool | Version |
-|---|---|
-| macOS with Xcode | Any iPhone simulator |
-| Android SDK | Any emulator |
-| Node.js | 22.23.4 or later, 24.22.1 or later, or 26.12.1 or later |
-| Java, for Java and Kotlin | 25, for example [Eclipse Temurin](https://adoptium.net/temurin/releases/?version=25) |
-| Python, for Python | 3.10 or later |
-| Ruby, for Ruby | 3.3 or later, for example from Homebrew; the one in macOS is older |
-| .NET, for C# | [SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0) |
-
-Appium 4.1.0 and its two drivers are pinned in `server/` and are installed there on the first run, not globally.
-The packages of each language are pinned as well, and stay in its folder or in the cache of its build tool.
-
-Both app projects are expected next to this folder; other paths are set in [`config/e2e.properties`](config/e2e.properties).
-
-## Which device it uses
-
-The suite takes the first of these that exists, and prints its name:
-
-1. the device named in the settings;
-2. an iPhone simulator or an Android emulator that is already running;
-3. any other one on this computer, which Appium starts.
-
-A connected Android phone is used only when it is named by its serial number.
-
-Name a device for one run in the environment:
-
-```bash
-E2E_IOS_DEVICE="iPhone Air" E2E_IOS_VERSION=26.5 ./run.sh ios
-```
-
-Name it for every run on this computer in `config/local.properties`, which Git ignores:
-
-```properties
-ios.device=iPhone 17 Pro
-ios.version=26.5
-android.device=Medium_Phone_API_36.1
-```
-
-## How it is built
-
-```text
-server/      Appium and its drivers, pinned, and session.mjs, which chooses the device
-config/      which app to install and which device to use
-fixtures/    configurations a server could send, copied from the iOS project
-java/        the suite in Java
-python/      the suite in Python
-typescript/  the suite in TypeScript
-ruby/        the suite in Ruby
-kotlin/      the suite in Kotlin
-csharp/      the suite in C#
-scripts/     the handbook scripts for CI
-e2e          the short command for every run
-run.sh       the run on this computer
-```
-
-What comes next is in the [roadmap](ROADMAP.md).
-
-Each language has the same three layers:
 
 | Layer | What it holds |
 |---|---|
@@ -146,20 +138,51 @@ Each language has the same three layers:
 | `CourierApp` | How that is done on a screen, the same for both platforms |
 | `Platform` | Everything that differs between iOS and Android |
 
-`server/session.mjs` chooses the device once and writes the session to `build/session-<platform>.json`, so no language has to do it again.
+- **One choice of a device.** [`session.mjs`](shared/server/session.mjs) chooses it once and writes the session to `build/session-<platform>.json`, so no language has to do it again.
+- **The same identifiers.** `onboarding.primaryAction` is the main button on both platforms.
+- **Debug builds only.** A debug build lets a test replace the configuration: iOS reads it from the launch environment and Android from the extras of the intent, and `Platform` hides the difference. A release build ignores both.
+- **One known difference.** An iPhone keeps the app upright, so turning the device proves only that nothing is lost there; an Android phone rearranges the screen.
 
-Both apps give their elements the same identifiers, such as `onboarding.primaryAction`, so one locator finds an element on either platform.
+## 🤖 CI on GitHub
 
-A debug build of each app lets a test replace the configuration: iOS reads it from the launch environment and Android from the extras of the intent, and `Platform` hides the difference.
-A release build ignores both, so the suite needs debug builds.
-
-An iPhone keeps the app upright, so turning the device proves only that nothing is lost there; an Android phone rearranges the screen.
-
-## When a run fails
-
-| Where | What |
+| When | What runs |
 |---|---|
-| `build/failures/` | A screenshot and the element tree of the last screen |
-| `build/reports/<language>/<platform>/index.html` | The test report of a JVM language |
-| `build/test-results/<language>/` | The results as JUnit XML, or as TRX for C# |
-| `build/appium.log` | Everything Appium did |
+| A push to `main` or a pull request, unless it changes only Markdown | Java on both platforms |
+| Every Monday | Every language on both platforms |
+| By hand, with `./e2e ci` or [Run workflow](https://github.com/dsprogramming/appium-mobile-multiplatform-e2e/actions/workflows/e2e.yml) | Any language, or all of them, on one platform or on both |
+
+The apps are not built there: the suite tests the debug builds from the releases named in [`e2e.yml`](.github/workflows/e2e.yml).
+Each job keeps its results, screenshots, and the Appium log for 14 days.
+
+## 📁 Repository structure
+
+| Path | Contents |
+|---|---|
+| [`e2e`](e2e) | The one command for every run |
+| [`suites/`](suites) | The suite in each language, and the Gradle build of the two JVM languages |
+| [`shared/server/`](shared/server) | Appium and its drivers, pinned, and the choice of a device |
+| [`shared/config/`](shared/config) | Which app to install and which device to use |
+| [`shared/fixtures/`](shared/fixtures) | Configurations a server could send, copied from the iOS project |
+| [`scripts/`](scripts) | The run on this computer, the check of the scenarios, and the [handbook](https://github.com/dsprogramming/mobile-team-handbook) scripts for CI |
+| [`docs/`](docs) | How to run the suite, and what comes next |
+
+## 📚 Documentation
+
+| Document | What it answers |
+|---|---|
+| [docs/RUNNING.md](docs/RUNNING.md) | What do I install, how do I run one scenario or one device, and what do I do when a run fails? |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | What comes next? |
+
+## 🔗 Related projects
+
+| Project | What it is |
+|---|---|
+| [RouteReady for iOS](https://github.com/dsprogramming/swiftui-uikit-server-driven-onboarding-claude-code) | The app under test in SwiftUI and UIKit |
+| [RouteReady for Android](https://github.com/dsprogramming/kotlin-compose-server-driven-onboarding-maestro) | The app under test in Kotlin and Jetpack Compose |
+| [RouteReady for the web](https://github.com/dsprogramming/typescript-server-driven-onboarding-playwright) | The same product in TypeScript, tested with Playwright |
+| [Server-Driven App Contracts](https://github.com/dsprogramming/server-driven-app-contracts) | The next version of the flow, shared by every app and the server; this suite still tests the first one |
+| [Mobile Team Handbook](https://github.com/dsprogramming/mobile-team-handbook) | The approach behind all of them, and the CI scripts used here |
+
+## 📄 License
+
+No license has been chosen yet, so all rights are reserved by default.

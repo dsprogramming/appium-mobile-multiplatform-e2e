@@ -3,7 +3,7 @@ description: Installs Appium and the tools of one language, the same way for And
 
 inputs:
   language:
-    description: The language of the suite, as run.sh takes it.
+    description: The language of the suite, as scripts/run.sh takes it.
     required: true
 
 runs:
@@ -16,8 +16,8 @@ runs:
         check-latest: true
         cache: npm
         cache-dependency-path: |
-          server/package-lock.json
-          typescript/package-lock.json
+          shared/server/package-lock.json
+          suites/typescript/package-lock.json
 
     # Every language needs a Java, because the Android driver checks the signature of an app with it.
     - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -44,4 +44,4 @@ runs:
     - name: Install Appium and its drivers
       shell: bash
       run: npm ci --no-fund --no-audit
-      working-directory: server
+      working-directory: shared/server

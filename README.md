@@ -8,6 +8,7 @@ Sixteen scenarios run on both apps from the same code, about three minutes for b
 |---|---|---|
 | [Java](java/) 25 | [java-client](https://github.com/appium/java-client) 11.1.0 | JUnit 6 |
 | [Python](python/) 3.10 or later | [Appium-Python-Client](https://github.com/appium/python-client) 6.7.12 | pytest 9 |
+| [TypeScript](typescript/) 7 | [WebdriverIO](https://webdriver.io) 10.2.0 | The one in Node.js |
 
 Every language has the same scenarios with the same names, in the style of that language, and `check-scenarios.mjs` proves it.
 
@@ -84,6 +85,7 @@ config/      which app to install and which device to use
 fixtures/    configurations a server could send, copied from the iOS project
 java/        the suite in Java
 python/      the suite in Python
+typescript/  the suite in TypeScript
 run.sh
 ```
 

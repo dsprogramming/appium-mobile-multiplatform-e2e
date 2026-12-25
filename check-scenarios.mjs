@@ -13,6 +13,7 @@ const root = dirname(fileURLToPath(import.meta.url));
 const languages = {
 	java: { folder: "java/src/test/java/io/routeready/e2e/scenarios", name: /void (\w+)\(CourierApp/g },
 	python: { folder: "python/tests", name: /def test_(\w+)\(/g },
+	typescript: { folder: "typescript/test", name: /scenario\("(.+?)"/g },
 };
 
 function scenarios({ folder, name }) {

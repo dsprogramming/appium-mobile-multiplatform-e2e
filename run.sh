@@ -12,7 +12,7 @@
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 
-every_language=(java python)
+every_language=(java python typescript)
 
 usage() {
 	echo "Usage: ./run.sh ios|android|all [--lang $(IFS="|"; echo "${every_language[*]}")|all] [--parallel] [--build] [--only NAME]" >&2
@@ -137,6 +137,18 @@ prepare_python() {
 
 test_python() {
 	(cd python && E2E_PLATFORM="$1" .venv/bin/pytest -q --junitxml="$results/python/$1.xml" ${only:+-k "$only"})
+}
+
+prepare_typescript() {
+	[ -d typescript/node_modules ] && return
+	echo "Installing the TypeScript packages into typescript/node_modules/"
+	(cd typescript && npm ci --no-fund --no-audit --ignore-scripts)
+}
+
+test_typescript() {
+	mkdir -p "$results/typescript"
+	(cd typescript && E2E_PLATFORM="$1" node --test --test-concurrency=1 ${only:+--test-name-pattern="$only"} \
+		--test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination="$results/typescript/$1.xml" "test/*.test.ts")
 }
 
 results="$PWD/build/test-results"

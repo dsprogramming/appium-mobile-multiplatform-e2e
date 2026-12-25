@@ -1,26 +1,32 @@
 #!/bin/bash
-# Starts Appium, runs the same scenario on one platform or on both in turn, and stops Appium.
+# Starts Appium, runs the same scenarios on one platform or on both, and stops Appium.
 #
-# Usage: ./run.sh ios|android|all [--build]
+# Usage: ./run.sh ios|android|all [--parallel] [--build]
 #
+# --parallel runs both platforms at the same time instead of one after the other.
 # --build builds the app from its project first; without it the last build is tested, even an old one.
 # The paths and the devices are in config/e2e.properties, and config/local.properties overrides them for one computer.
 
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 
-usage() { echo "Usage: ./run.sh ios|android|all [--build]" >&2; exit 64; }
+usage() { echo "Usage: ./run.sh ios|android|all [--parallel] [--build]" >&2; exit 64; }
 
 case "${1:-}" in
 	ios | android) platforms=("$1") ;;
 	all) platforms=(android ios) ;;
 	*) usage ;;
 esac
-case "${2:-}" in
-	--build) build=1 ;;
-	"") build=0 ;;
-	*) usage ;;
-esac
+shift
+build=0
+parallel=0
+for option in "$@"; do
+	case "$option" in
+		--build) build=1 ;;
+		--parallel) parallel=1 ;;
+		*) usage ;;
+	esac
+done
 
 # The same rule as in Config.java: an environment variable wins over local.properties, which wins over e2e.properties.
 setting() {
@@ -73,14 +79,11 @@ for _ in $(seq 1 60); do
 	sleep 0.5
 done
 
-status=0
-for platform in "${platforms[@]}"; do
-	echo "Running on $platform"
-	if ./gradlew --console=plain -q test "-Pplatform=$platform"; then
-		echo "Passed on $platform"
-	else
-		echo "Failed on $platform: see build/reports/$platform/index.html, build/failures and build/appium.log" >&2
-		status=1
-	fi
-done
-exit "$status"
+# With the configuration cache Gradle runs independent tasks of one project at the same time, and without it one by one.
+if [ "$parallel" -eq 1 ]; then mode=(--configuration-cache --parallel --max-workers=4); else mode=(--no-configuration-cache --no-parallel); fi
+
+echo "Running on ${platforms[*]}"
+if ! ./gradlew --console=plain -q --continue "${mode[@]}" "${platforms[@]/%/Test}"; then
+	echo "Something failed: see build/reports/<platform>/index.html, build/failures and build/appium.log" >&2
+	exit 1
+fi

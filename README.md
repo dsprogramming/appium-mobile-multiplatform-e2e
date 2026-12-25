@@ -10,9 +10,11 @@ The suite has one scenario so far: a courier goes from the welcome screen to a c
 ./run.sh ios --build
 ./run.sh android --build
 ./run.sh all
+./run.sh all --parallel
 ```
 
 `--build` builds the app from its project first; without it the last build is tested, even an old one.
+`--parallel` runs both platforms at the same time, which takes about half as long; without it Android goes first and iOS second.
 The script starts Appium, runs the scenario, and stops Appium.
 The Android emulator starts by itself and stays open afterwards.
 

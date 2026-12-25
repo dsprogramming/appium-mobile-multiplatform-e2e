@@ -22,7 +22,7 @@ public enum Platform {
         AppiumDriver open(URL server) {
             if (device == null) {
                 device = IosDevice.choose(Config.optional("ios.device"), Config.optional("ios.version"));
-                System.err.println("Device: " + device);
+                System.err.println("iOS device: " + device);
             }
             return new IOSDriver(server, new XCUITestOptions()
                     .setApp(Config.app("ios.app"))
@@ -56,7 +56,7 @@ public enum Platform {
         AppiumDriver open(URL server) {
             if (device == null) {
                 device = AndroidDevice.choose(Config.optional("android.device"));
-                System.err.println("Device: " + device);
+                System.err.println("Android device: " + device);
             }
             UiAutomator2Options options = new UiAutomator2Options().setApp(Config.app("android.app"));
             if (device.serial().isEmpty()) {

@@ -12,7 +12,7 @@
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 
-every_language=(java kotlin python ruby typescript)
+every_language=(java kotlin python ruby typescript csharp)
 
 usage() {
 	echo "Usage: ./run.sh ios|android|all [--lang $(IFS="|"; echo "${every_language[*]}")|all] [--parallel] [--build] [--only NAME]" >&2
@@ -160,6 +160,20 @@ prepare_ruby() {
 
 test_ruby() {
 	(cd ruby && E2E_PLATFORM="$1" bundle exec rspec --format progress --format RspecJunitFormatter --out "$results/ruby/$1.xml" ${only:+--example-matches "$only"})
+}
+
+# The build comes first, because two platforms at the same time would build into one folder.
+prepare_csharp() {
+	export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+	if [[ $'\n'"$(dotnet --list-sdks 2>/dev/null)" != *$'\n10.'* ]]; then
+		echo ".NET 10 is missing: install the SDK from https://dotnet.microsoft.com/download/dotnet/10.0" >&2
+		return 1
+	fi
+	dotnet build csharp --verbosity quiet -p:RestoreLockedMode=true
+}
+
+test_csharp() {
+	E2E_PLATFORM="$1" dotnet test csharp --no-build --logger "console;verbosity=normal" --logger "trx;LogFileName=$results/csharp/$1.trx" ${only:+--filter "FullyQualifiedName~$only"}
 }
 
 results="$PWD/build/test-results"

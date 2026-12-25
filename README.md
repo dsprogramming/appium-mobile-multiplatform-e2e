@@ -11,6 +11,7 @@ Sixteen scenarios run on both apps from the same code, about three minutes for b
 | [TypeScript](typescript/) 7 | [WebdriverIO](https://webdriver.io) 10.2.0 | The one in Node.js |
 | [Ruby](ruby/) 3.3 or later | [appium_lib_core](https://github.com/appium/ruby_lib_core) 14.5.1 | RSpec 3 |
 | [Kotlin](kotlin/) 2.5 | [java-client](https://github.com/appium/java-client) 11.1.0 | JUnit 6 |
+| [C#](csharp/) 14 | [Appium.WebDriver](https://github.com/appium/dotnet-client) 9.1.0 | NUnit 5 |
 
 Every language has the same scenarios with the same names, in the style of that language, and `check-scenarios.mjs` proves it.
 
@@ -36,7 +37,7 @@ Every language has the same scenarios with the same names, in the style of that 
 `--build` builds the app from its project first; without it the last build is tested, even an old one.
 `--parallel` runs both platforms at the same time, which takes about half as long; without it Android goes first and iOS second.
 `--lang` chooses the language, which is Java when it is left out; `--lang all` runs every language, one after another.
-`--only` runs the scenarios whose name matches, in the form the test runner of the language takes: `StepRulesTest` or `"*goingBack*"` for Java, `"*going back*"` for Kotlin, `going_back` for Python and `"going back"` for the languages where a name is a sentence.
+`--only` runs the scenarios whose name matches, in the form the test runner of the language takes: `StepRulesTest` or `"*goingBack*"` for Java, `"*going back*"` for Kotlin, `going_back` for Python, `GoingBack` for C# and `"going back"` for the languages where a name is a sentence.
 The script starts Appium, runs the scenarios, and stops Appium.
 The Android emulator starts by itself and stays open afterwards.
 
@@ -50,6 +51,7 @@ The Android emulator starts by itself and stays open afterwards.
 | Java, for Java and Kotlin | 25, for example [Eclipse Temurin](https://adoptium.net/temurin/releases/?version=25) |
 | Python, for Python | 3.10 or later |
 | Ruby, for Ruby | 3.3 or later, for example from Homebrew; the one in macOS is older |
+| .NET, for C# | [SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0) |
 
 Appium 4.1.0 and its two drivers are pinned in `server/` and are installed there on the first run, not globally.
 The packages of each language are pinned as well, and stay in its folder or in the cache of its build tool.
@@ -91,6 +93,7 @@ python/      the suite in Python
 typescript/  the suite in TypeScript
 ruby/        the suite in Ruby
 kotlin/      the suite in Kotlin
+csharp/      the suite in C#
 run.sh
 ```
 
@@ -117,5 +120,5 @@ An iPhone keeps the app upright, so turning the device proves only that nothing 
 |---|---|
 | `build/failures/` | A screenshot and the element tree of the last screen |
 | `build/reports/<language>/<platform>/index.html` | The test report of a JVM language |
-| `build/test-results/<language>/` | The results as XML |
+| `build/test-results/<language>/` | The results as JUnit XML, or as TRX for C# |
 | `build/appium.log` | Everything Appium did |

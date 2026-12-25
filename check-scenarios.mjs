@@ -16,6 +16,7 @@ const languages = {
 	python: { folder: "python/tests", name: /def test_(\w+)\(/g },
 	ruby: { folder: "ruby/spec", name: /\bit "(.+?)"/g },
 	typescript: { folder: "typescript/test", name: /scenario\("(.+?)"/g },
+	csharp: { folder: "csharp/Scenarios", name: /\[Test\]\s+public void (\w+)\(/g },
 };
 
 function scenarios({ folder, name }) {

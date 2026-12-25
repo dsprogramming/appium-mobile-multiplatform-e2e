@@ -38,7 +38,7 @@ public final class AppSession implements AfterTestExecutionCallback, AfterEachCa
     public void afterTestExecution(ExtensionContext context) throws IOException {
         if (context.getExecutionException().isEmpty() || driver == null) return;
         Path folder = Files.createDirectories(Path.of("build/failures"));
-        String name = platform.name().toLowerCase(Locale.ROOT) + "-" + context.getRequiredTestMethod().getName();
+        String name = "java-" + platform.name().toLowerCase(Locale.ROOT) + "-" + context.getRequiredTestMethod().getName();
         Files.write(folder.resolve(name + ".png"), driver.getScreenshotAs(OutputType.BYTES));
         Files.writeString(folder.resolve(name + ".xml"), driver.getPageSource());
     }

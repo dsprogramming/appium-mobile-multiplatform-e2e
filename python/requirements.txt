@@ -1,0 +1,5 @@
+Appium-Python-Client==6.7.12
+pytest==9.2.0
+
+# The versions of everything these two bring along, written by "pip freeze".
+-c constraints.txt

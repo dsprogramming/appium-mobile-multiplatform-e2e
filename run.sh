@@ -1,9 +1,10 @@
 #!/bin/bash
-# Starts Appium, runs the same scenarios on one platform or on both, and stops Appium.
+# Starts Appium, runs the same scenarios in one language or in all of them, on one platform or on both, and stops Appium.
 #
-# Usage: ./run.sh ios|android|all [--parallel] [--build] [--only NAME]
+# Usage: ./run.sh ios|android|all [--lang LANGUAGE] [--parallel] [--build] [--only NAME]
 #
-# --only runs the scenarios whose class or name matches, for example StepRulesTest or "*goingBack*".
+# --lang is one of the languages below, java when it is left out, or all, which runs them one after another.
+# --only runs the scenarios whose name matches, in the form the test runner of the language takes.
 # --parallel runs both platforms at the same time instead of one after the other.
 # --build builds the app from its project first; without it the last build is tested, even an old one.
 # The paths and the devices are in config/e2e.properties, and config/local.properties overrides them for one computer.
@@ -11,7 +12,12 @@
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 
-usage() { echo "Usage: ./run.sh ios|android|all [--parallel] [--build] [--only NAME]" >&2; exit 64; }
+every_language=(java python)
+
+usage() {
+	echo "Usage: ./run.sh ios|android|all [--lang $(IFS="|"; echo "${every_language[*]}")|all] [--parallel] [--build] [--only NAME]" >&2
+	exit 64
+}
 
 case "${1:-}" in
 	ios | android) platforms=("$1") ;;
@@ -19,20 +25,26 @@ case "${1:-}" in
 	*) usage ;;
 esac
 shift
+languages=(java)
 build=0
 parallel=0
-only='*'
+only=
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--build) build=1 ;;
 		--parallel) parallel=1 ;;
 		--only) [ $# -gt 1 ] || usage; only="$2"; shift ;;
+		--lang)
+			case " ${every_language[*]} all " in *" ${2:-?} "*) ;; *) usage ;; esac
+			if [ "$2" = all ]; then languages=("${every_language[@]}"); else languages=("$2"); fi
+			shift
+			;;
 		*) usage ;;
 	esac
 	shift
 done
 
-# The same rule as in Config.java: an environment variable wins over local.properties, which wins over e2e.properties.
+# The same rule as in server/session.mjs: an environment variable wins over local.properties, which wins over e2e.properties.
 setting() {
 	local variable
 	variable="E2E_$(printf '%s' "$1" | tr 'a-z.' 'A-Z_')"
@@ -40,14 +52,20 @@ setting() {
 	cat config/e2e.properties config/local.properties 2>/dev/null | sed -n "s/^$1=//p" | tail -1
 }
 
-if ! JAVA_HOME="$(/usr/libexec/java_home -F -v 25 2>/dev/null)"; then
-	echo "Java 25 is missing: install it from https://adoptium.net/temurin/releases/?version=25" >&2
-	exit 1
-fi
-export JAVA_HOME
+if [ "${#languages[@]}" -gt 1 ]; then node check-scenarios.mjs || exit 1; fi
+
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 export APPIUM_HOME="$PWD/server"
 mkdir -p build
+
+# The Java that Gradle needs for the Java suite; the Android project chooses its own.
+use_java() {
+	if ! JAVA_HOME="$(/usr/libexec/java_home -F -v 25 2>/dev/null)"; then
+		echo "Java 25 is missing: install it from https://adoptium.net/temurin/releases/?version=25" >&2
+		return 1
+	fi
+	export JAVA_HOME
+}
 
 build_ios() {
 	xcodebuild build -quiet -project "$(setting ios.project)/RouteReady.xcodeproj" -scheme RouteReady -configuration Debug \
@@ -68,12 +86,15 @@ if [ ! -x server/node_modules/.bin/appium ]; then
 	(cd server && npm ci --no-fund --no-audit) || exit 1
 fi
 
+for platform in "${platforms[@]}"; do node server/session.mjs "$platform" || exit 1; done
+
 url="$(setting appium.url)"
 if curl -s -o /dev/null "$url/status"; then
 	echo "Something already answers at $url: stop it, or set another appium.url." >&2
 	exit 1
 fi
-server/node_modules/.bin/appium --port "${url##*:}" --log-no-colors >build/appium.log 2>&1 &
+# Only this computer may connect, because the Android scenarios need shell commands to change the text size.
+server/node_modules/.bin/appium --address 127.0.0.1 --port "${url##*:}" --allow-insecure uiautomator2:adb_shell --log-no-colors >build/appium.log 2>&1 &
 server=$!
 trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null' EXIT
 
@@ -83,14 +104,49 @@ for _ in $(seq 1 60); do
 	sleep 0.5
 done
 
-# With the configuration cache Gradle runs independent tasks of one project at the same time, and without it one by one.
-if [ "$parallel" -eq 1 ]; then mode=(--configuration-cache --parallel --max-workers=4); else mode=(--no-configuration-cache --no-parallel); fi
+# One Gradle build runs both platforms: with the configuration cache at the same time, and without it one by one.
+run_gradle() {
+	local language="$1" platform mode tasks=()
+	use_java || return 1
+	if [ "$parallel" -eq 1 ]; then mode=(--configuration-cache --parallel --max-workers=4); else mode=(--no-configuration-cache --no-parallel); fi
+	for platform in "${platforms[@]}"; do tasks+=(":$language:${platform}Test" --tests "${only:-*}"); done
+	./gradlew --console=plain -q --continue "${mode[@]}" "${tasks[@]}"
+}
 
-tasks=()
-for platform in "${platforms[@]}"; do tasks+=("${platform}Test" --tests "$only"); done
+# Every other language runs as one process for each platform.
+run_processes() {
+	local language="$1" platform process processes=() failed=0
+	"prepare_$language" || return 1
+	for platform in "${platforms[@]}"; do
+		if [ "$parallel" -eq 1 ]; then
+			"test_$language" "$platform" 2>&1 | sed "s/^/[$platform] /" &
+			processes+=($!)
+		else
+			"test_$language" "$platform" || failed=1
+		fi
+	done
+	for process in ${processes[@]+"${processes[@]}"}; do wait "$process" || failed=1; done
+	return "$failed"
+}
 
-echo "Running on ${platforms[*]}"
-if ! ./gradlew --console=plain -q --continue "${mode[@]}" "${tasks[@]}"; then
-	echo "Something failed: see build/reports/<platform>/index.html, build/failures and build/appium.log" >&2
-	exit 1
-fi
+prepare_python() {
+	[ -x python/.venv/bin/pytest ] && return
+	echo "Installing the Python packages into python/.venv/"
+	python3 -m venv python/.venv && python/.venv/bin/pip install -q --disable-pip-version-check -r python/requirements.txt
+}
+
+test_python() {
+	(cd python && E2E_PLATFORM="$1" .venv/bin/pytest -q --junitxml="$results/python/$1.xml" ${only:+-k "$only"})
+}
+
+results="$PWD/build/test-results"
+status=0
+for language in "${languages[@]}"; do
+	echo "Running $language on ${platforms[*]}"
+	case "$language" in
+		java) run_gradle "$language" ;;
+		*) run_processes "$language" ;;
+	esac || { echo "Failed: $language" >&2; status=1; }
+done
+[ "$status" -eq 0 ] || echo "Something failed: see build/test-results, build/failures and build/appium.log" >&2
+exit "$status"

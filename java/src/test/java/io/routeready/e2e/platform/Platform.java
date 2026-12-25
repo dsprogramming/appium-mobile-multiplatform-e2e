@@ -8,10 +8,7 @@ import io.appium.java_client.ios.IOSDriver;
 import io.appium.java_client.ios.options.XCUITestOptions;
 import io.appium.java_client.ios.options.wda.ProcessArguments;
 import io.appium.java_client.remote.SupportsRotation;
-import java.net.URI;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -25,23 +22,9 @@ import org.openqa.selenium.WebElement;
 /** Everything that differs between the two platforms; screens and scenarios know nothing about it. */
 public enum Platform {
     IOS {
-        private IosDevice device;
-
         @Override
-        AppiumDriver open(URL server, Launch launch) {
-            if (device == null) {
-                device = IosDevice.choose(Config.optional("ios.device"), Config.optional("ios.version"));
-                System.err.println("iOS device: " + device);
-            }
-            return new IOSDriver(server, new XCUITestOptions()
-                    .setApp(Config.app("ios.app"))
-                    // Appium starts this simulator when it is not running yet.
-                    .setUdid(device.udid())
-                    .setDeviceName(device.name())
-                    .setPlatformVersion(device.version())
-                    .setProcessArguments(arguments(launch))
-                    // The first session builds WebDriverAgent, which takes minutes rather than seconds.
-                    .setWdaLaunchTimeout(Duration.ofMinutes(5)));
+        AppiumDriver open(Session session, Launch launch) {
+            return new IOSDriver(session.server(), new XCUITestOptions(session.capabilities()).setProcessArguments(arguments(launch)));
         }
 
         /** A debug build reads the configuration and the animation switch from its environment. */
@@ -80,47 +63,32 @@ public enum Platform {
     },
 
     ANDROID {
-        private AndroidDevice device;
         private String earlierFontScale;
 
         @Override
-        AppiumDriver open(URL server, Launch launch) {
-            boolean isFirst = device == null;
-            if (isFirst) {
-                device = AndroidDevice.choose(Config.optional("android.device"));
-                System.err.println("Android device: " + device);
-            }
-            UiAutomator2Options options = new UiAutomator2Options()
-                    .setApp(Config.app("android.app"))
-                    // The driver keeps an installed app of the same version, even when it is another build, so each run replaces it once.
-                    .setEnforceAppInstall(isFirst)
-                    .setDisableWindowAnimation(true)
-                    .setOptionalIntentArguments(arguments(launch));
-            if (device.serial().isEmpty()) {
-                // Appium starts the emulator, or finds it by this name when an earlier scenario has started it.
-                options.setAvd(device.name())
-                        .setAvdLaunchTimeout(Duration.ofMinutes(3))
-                        .setAvdReadyTimeout(Duration.ofMinutes(3));
-            } else {
-                options.setUdid(device.serial());
-            }
-            AndroidDriver driver = new AndroidDriver(server, options);
-            // Compose publishes a test tag as it is written, while the driver would look for "<package>:id/<tag>".
-            driver.setSetting("disableIdLocatorAutocompletion", true);
+        AppiumDriver open(Session session, Launch launch) {
+            AppiumDriver driver = new AndroidDriver(
+                    session.server(), new UiAutomator2Options(session.capabilities()).setOptionalIntentArguments(arguments(launch)));
             // The size belongs to the device and not to the app, so it is put back in close.
-            if (launch.largeText()) earlierFontScale = AndroidDevice.setFontScale(serial(driver), LARGEST_FONT_SCALE);
+            if (launch.largeText()) {
+                earlierFontScale = settings(driver, "get", "system", "font_scale");
+                settings(driver, "put", "system", "font_scale", "2.0");
+            }
             return driver;
         }
 
         @Override
         void close(AppiumDriver driver) {
-            if (earlierFontScale != null) AndroidDevice.setFontScale(serial(driver), earlierFontScale);
-            earlierFontScale = null;
+            if (earlierFontScale != null) {
+                // A device on which nobody has changed the size has no value yet.
+                settings(driver, "put", "system", "font_scale", earlierFontScale.equals("null") ? "1.0" : earlierFontScale);
+                earlierFontScale = null;
+            }
             super.close(driver);
         }
 
-        private static String serial(AppiumDriver driver) {
-            return driver.getCapabilities().getCapability("appium:deviceUDID").toString();
+        private static String settings(AppiumDriver driver, String... arguments) {
+            return driver.executeScript("mobile: shell", Map.of("command", "settings", "args", List.of(arguments))).toString().strip();
         }
 
         /** A debug build reads the configuration from the extras of its intent, in Base64. */
@@ -152,8 +120,6 @@ public enum Platform {
         }
     };
 
-    private static final String LARGEST_FONT_SCALE = "2.0";
-
     /** The platform of this run, which {@code run.sh} passes through Gradle. */
     public static Platform current() {
         return valueOf(System.getProperty("platform", "ios").toUpperCase(Locale.ROOT));
@@ -161,14 +127,10 @@ public enum Platform {
 
     /** Installs the app on the device and opens it with no earlier answers. */
     AppiumDriver open(Launch launch) {
-        try {
-            return open(URI.create(Config.get("appium.url")).toURL(), launch);
-        } catch (java.net.MalformedURLException error) {
-            throw new IllegalStateException("appium.url is not a URL", error);
-        }
+        return open(Session.read(name().toLowerCase(Locale.ROOT)), launch);
     }
 
-    abstract AppiumDriver open(URL server, Launch launch);
+    abstract AppiumDriver open(Session session, Launch launch);
 
     /** Leaves the device as it was before {@link #open}. */
     void close(AppiumDriver driver) {

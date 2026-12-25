@@ -1,16 +1,23 @@
 # RouteReady Mobile E2E
 
-One Java and Appium test suite that runs the same user journey on two native apps: [RouteReady for iOS](https://github.com/dsprogramming/swiftui-uikit-server-driven-onboarding-claude-code) in SwiftUI and UIKit, and [RouteReady for Android](https://github.com/dsprogramming/kotlin-compose-server-driven-onboarding-maestro) in Jetpack Compose.
+One Appium test suite, written in several languages, that runs the same user journeys on two native apps: [RouteReady for iOS](https://github.com/dsprogramming/swiftui-uikit-server-driven-onboarding-claude-code) in SwiftUI and UIKit, and [RouteReady for Android](https://github.com/dsprogramming/kotlin-compose-server-driven-onboarding-maestro) in Jetpack Compose.
 
-Sixteen scenarios run on both apps from the same code, about five minutes for both platforms at once.
+Sixteen scenarios run on both apps from the same code, about three minutes for both platforms at once.
 
-| Class | What it proves |
+| Language | Appium client | Test runner |
+|---|---|---|
+| [Java](java/) 25 | [java-client](https://github.com/appium/java-client) 11.1.0 | JUnit 6 |
+| [Python](python/) 3.10 or later | [Appium-Python-Client](https://github.com/appium/python-client) 6.7.12 | pytest 9 |
+
+Every language has the same scenarios with the same names, in the style of that language, and `check-scenarios.mjs` proves it.
+
+| Scenarios | What it proves |
 |---|---|
-| `CompletePlanTest` | A courier reaches a completed plan of 48 weekly stops, cannot go back into it, and can plan another week from scratch |
-| `StepRulesTest` | Each step withholds Continue until its answer is complete and within the limits |
-| `KeptAnswersTest` | Going back, starting over and turning the device keep the answers |
-| `ConfigurationTest` | A configuration from the server reorders steps, changes limits and lists, and is discarded whole when it is broken |
-| `LargeTextTest` | Every step stays usable with accessibility text sizes |
+| Complete plan | A courier reaches a completed plan of 48 weekly stops, cannot go back into it, and can plan another week from scratch |
+| Step rules | Each step withholds Continue until its answer is complete and within the limits |
+| Kept answers | Going back, starting over and turning the device keep the answers |
+| Configuration | A configuration from the server reorders steps, changes limits and lists, and is discarded whole when it is broken |
+| Large text | Every step stays usable with accessibility text sizes |
 
 ## Run it
 
@@ -19,12 +26,14 @@ Sixteen scenarios run on both apps from the same code, about five minutes for bo
 ./run.sh android --build
 ./run.sh all
 ./run.sh all --parallel
+./run.sh all --lang python
 ./run.sh ios --only StepRulesTest
 ```
 
 `--build` builds the app from its project first; without it the last build is tested, even an old one.
 `--parallel` runs both platforms at the same time, which takes about half as long; without it Android goes first and iOS second.
-`--only` runs the scenarios whose class or name matches; the name takes `*`, for example `"*goingBack*"`.
+`--lang` chooses the language, which is Java when it is left out; `--lang all` runs every language, one after another.
+`--only` runs the scenarios whose name matches, in the form the test runner of the language takes: `StepRulesTest` or `"*goingBack*"` for Java, `going_back` for Python.
 The script starts Appium, runs the scenarios, and stops Appium.
 The Android emulator starts by itself and stays open afterwards.
 
@@ -34,10 +43,12 @@ The Android emulator starts by itself and stays open afterwards.
 |---|---|
 | macOS with Xcode | Any iPhone simulator |
 | Android SDK | Any emulator |
-| Java | 25, for example [Eclipse Temurin](https://adoptium.net/temurin/releases/?version=25) |
 | Node.js | 22.22.2 or later, 24.15 or later, or 26 |
+| Java, for Java | 25, for example [Eclipse Temurin](https://adoptium.net/temurin/releases/?version=25) |
+| Python, for Python | 3.10 or later |
 
 Appium 4.1.0 and its two drivers are pinned in `server/` and are installed there on the first run, not globally.
+The packages of each language are pinned as well, and stay in its folder or in the cache of its build tool.
 
 Both app projects are expected next to this folder; other paths are set in [`config/e2e.properties`](config/e2e.properties).
 
@@ -68,19 +79,27 @@ android.device=Medium_Phone_API_36.1
 ## How it is built
 
 ```text
-server/      Appium and its drivers, pinned
+server/      Appium and its drivers, pinned, and session.mjs, which chooses the device
 config/      which app to install and which device to use
 fixtures/    configurations a server could send, copied from the iOS project
-src/test/java/io/routeready/e2e/
-├── scenarios/   what a courier does and should see
-├── screens/     how that is done on a screen, the same for both platforms
-└── platform/    everything that differs between iOS and Android
+java/        the suite in Java
+python/      the suite in Python
 run.sh
 ```
 
+Each language has the same three layers:
+
+| Layer | What it holds |
+|---|---|
+| Scenarios | What a courier does and should see |
+| `CourierApp` | How that is done on a screen, the same for both platforms |
+| `Platform` | Everything that differs between iOS and Android |
+
+`server/session.mjs` chooses the device once and writes the session to `build/session-<platform>.json`, so no language has to do it again.
+
 Both apps give their elements the same identifiers, such as `onboarding.primaryAction`, so one locator finds an element on either platform.
 
-A debug build of each app lets a test replace the configuration: iOS reads it from the launch environment and Android from the extras of the intent, and `platform/` hides the difference.
+A debug build of each app lets a test replace the configuration: iOS reads it from the launch environment and Android from the extras of the intent, and `Platform` hides the difference.
 A release build ignores both, so the suite needs debug builds.
 
 An iPhone keeps the app upright, so turning the device proves only that nothing is lost there; an Android phone rearranges the screen.
@@ -90,6 +109,6 @@ An iPhone keeps the app upright, so turning the device proves only that nothing 
 | Where | What |
 |---|---|
 | `build/failures/` | A screenshot and the element tree of the last screen |
-| `build/reports/<platform>/index.html` | The test report |
-| `build/test-results/<platform>/` | JUnit XML |
+| `build/reports/<language>/<platform>/index.html` | The test report of a JVM language |
+| `build/test-results/<language>/` | The results as XML |
 | `build/appium.log` | Everything Appium did |

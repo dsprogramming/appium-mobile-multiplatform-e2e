@@ -2,6 +2,13 @@ node_modules/
 config/local.properties
 build/
 .gradle/
+.venv/
+__pycache__/
+.pytest_cache/
+ruby/vendor/
+.bundle/
+csharp/bin/
+csharp/obj/
 .idea/
 *.iml
 *.log

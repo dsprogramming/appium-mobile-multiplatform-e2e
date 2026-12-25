@@ -1,56 +1,68 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+
 plugins {
     java
 }
 
-repositories {
-    mavenCentral()
-}
+// Every JVM language uses the same Appium client, the same JUnit and the same way to run on two platforms.
+subprojects {
+    apply(plugin = "java")
 
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
+    repositories {
+        mavenCentral()
     }
-}
 
-dependencies {
-    testImplementation("io.appium:java-client:11.1.0")
-    // The Appium client brings the same library; here it reads the list of simulators.
-    testImplementation("com.google.code.gson:gson:2.15.0")
-    testImplementation(platform("org.junit:junit-bom:6.1.3"))
-    testImplementation("org.junit.jupiter:junit-jupiter")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    testRuntimeOnly("org.slf4j:slf4j-nop:2.0.17")
-}
-
-// One task drives one platform, so both can run in one build, one after the other or at the same time.
-listOf("android", "ios").forEach { platform ->
-    tasks.register<Test>("${platform}Test") {
-        description = "Runs the scenarios on $platform."
-        group = "verification"
-        testClassesDirs = sourceSets.test.get().output.classesDirs
-        classpath = sourceSets.test.get().runtimeClasspath
-        systemProperty("platform", platform)
-        reports.junitXml.outputLocation = layout.buildDirectory.dir("test-results/$platform")
-        reports.html.outputLocation = layout.buildDirectory.dir("reports/$platform")
-        addTestListener(PlatformReport(platform))
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(25)
+        }
     }
-}
 
-// What an IDE starts for a single scenario: iOS, or the platform given with -Pplatform=android.
-tasks.test {
-    systemProperty("platform", providers.gradleProperty("platform").getOrElse("ios"))
-}
+    dependencies {
+        testImplementation("io.appium:java-client:11.1.0")
+        // The Appium client brings the same library; here it reads the session file.
+        testImplementation("com.google.code.gson:gson:2.15.0")
+        testImplementation(platform("org.junit:junit-bom:6.1.3"))
+        testImplementation("org.junit.jupiter:junit-jupiter")
+        testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+        testRuntimeOnly("org.slf4j:slf4j-nop:2.0.17")
+    }
 
-tasks.withType<Test>().configureEach {
-    useJUnitPlatform()
-    // The result depends on a device and an app that Gradle does not know about, so it is never up to date.
-    outputs.upToDateWhen { false }
-    testLogging {
-        // run.sh runs Gradle quietly, so a failure and a repeated tap have to be logged at that level.
-        quiet {
-            events("failed", "standardError")
-            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-            showStackTraces = false
+    val language = name
+    val results = rootProject.layout.buildDirectory
+
+    // One task drives one platform, so both can run in one build, one after the other or at the same time.
+    listOf("android", "ios").forEach { platform ->
+        tasks.register<Test>("${platform}Test") {
+            description = "Runs the scenarios on $platform."
+            group = "verification"
+            testClassesDirs = sourceSets.test.get().output.classesDirs
+            classpath = sourceSets.test.get().runtimeClasspath
+            systemProperty("platform", platform)
+            reports.junitXml.outputLocation = results.dir("test-results/$language/$platform")
+            reports.html.outputLocation = results.dir("reports/$language/$platform")
+            addTestListener(PlatformReport(platform))
+        }
+    }
+
+    // What an IDE starts for a single scenario: iOS, or the platform given with -Pplatform=android.
+    tasks.test {
+        systemProperty("platform", providers.gradleProperty("platform").getOrElse("ios"))
+    }
+
+    tasks.withType<Test>().configureEach {
+        useJUnitPlatform()
+        // The session file and the fixtures are at the root of the repository.
+        workingDir = rootProject.projectDir
+        // The result depends on a device and an app that Gradle does not know about, so it is never up to date.
+        outputs.upToDateWhen { false }
+        testLogging {
+            // run.sh runs Gradle quietly, so a failure and a repeated tap have to be logged at that level.
+            quiet {
+                events("failed", "standardError")
+                exceptionFormat = TestExceptionFormat.FULL
+                showStackTraces = false
+            }
         }
     }
 }

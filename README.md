@@ -47,7 +47,7 @@ The Android emulator starts by itself and stays open afterwards.
 |---|---|
 | macOS with Xcode | Any iPhone simulator |
 | Android SDK | Any emulator |
-| Node.js | 22.22.2 or later, 24.15 or later, or 26 |
+| Node.js | 22.23.4 or later, 24.22.1 or later, or 26.12.1 or later |
 | Java, for Java and Kotlin | 25, for example [Eclipse Temurin](https://adoptium.net/temurin/releases/?version=25) |
 | Python, for Python | 3.10 or later |
 | Ruby, for Ruby | 3.3 or later, for example from Homebrew; the one in macOS is older |

@@ -2,6 +2,7 @@ import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 
 plugins {
     java
+    kotlin("jvm") version "2.5.0" apply false
 }
 
 // Every JVM language uses the same Appium client, the same JUnit and the same way to run on two platforms.

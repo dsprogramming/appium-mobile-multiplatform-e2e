@@ -12,7 +12,7 @@
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 
-every_language=(java python ruby typescript)
+every_language=(java kotlin python ruby typescript)
 
 usage() {
 	echo "Usage: ./run.sh ios|android|all [--lang $(IFS="|"; echo "${every_language[*]}")|all] [--parallel] [--build] [--only NAME]" >&2
@@ -58,7 +58,7 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 export APPIUM_HOME="$PWD/server"
 mkdir -p build
 
-# The Java that Gradle needs for the Java suite; the Android project chooses its own.
+# The Java that Gradle needs for the Java and Kotlin suites; the Android project chooses its own.
 use_java() {
 	if ! JAVA_HOME="$(/usr/libexec/java_home -F -v 25 2>/dev/null)"; then
 		echo "Java 25 is missing: install it from https://adoptium.net/temurin/releases/?version=25" >&2
@@ -167,7 +167,7 @@ status=0
 for language in "${languages[@]}"; do
 	echo "Running $language on ${platforms[*]}"
 	case "$language" in
-		java) run_gradle "$language" ;;
+		java | kotlin) run_gradle "$language" ;;
 		*) run_processes "$language" ;;
 	esac || { echo "Failed: $language" >&2; status=1; }
 done

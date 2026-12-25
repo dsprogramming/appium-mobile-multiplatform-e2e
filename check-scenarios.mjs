@@ -12,6 +12,7 @@ const root = dirname(fileURLToPath(import.meta.url));
 
 const languages = {
 	java: { folder: "java/src/test/java/io/routeready/e2e/scenarios", name: /void (\w+)\(CourierApp/g },
+	kotlin: { folder: "kotlin/src/test/kotlin/io/routeready/e2e/scenarios", name: /fun `(.+?)`\(/g },
 	python: { folder: "python/tests", name: /def test_(\w+)\(/g },
 	ruby: { folder: "ruby/spec", name: /\bit "(.+?)"/g },
 	typescript: { folder: "typescript/test", name: /scenario\("(.+?)"/g },

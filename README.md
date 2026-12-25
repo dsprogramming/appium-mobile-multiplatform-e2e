@@ -10,6 +10,7 @@ Sixteen scenarios run on both apps from the same code, about three minutes for b
 | [Python](python/) 3.10 or later | [Appium-Python-Client](https://github.com/appium/python-client) 6.7.12 | pytest 9 |
 | [TypeScript](typescript/) 7 | [WebdriverIO](https://webdriver.io) 10.2.0 | The one in Node.js |
 | [Ruby](ruby/) 3.3 or later | [appium_lib_core](https://github.com/appium/ruby_lib_core) 14.5.1 | RSpec 3 |
+| [Kotlin](kotlin/) 2.5 | [java-client](https://github.com/appium/java-client) 11.1.0 | JUnit 6 |
 
 Every language has the same scenarios with the same names, in the style of that language, and `check-scenarios.mjs` proves it.
 
@@ -35,7 +36,7 @@ Every language has the same scenarios with the same names, in the style of that 
 `--build` builds the app from its project first; without it the last build is tested, even an old one.
 `--parallel` runs both platforms at the same time, which takes about half as long; without it Android goes first and iOS second.
 `--lang` chooses the language, which is Java when it is left out; `--lang all` runs every language, one after another.
-`--only` runs the scenarios whose name matches, in the form the test runner of the language takes: `StepRulesTest` or `"*goingBack*"` for Java, `going_back` for Python and `"going back"` for the languages where a name is a sentence.
+`--only` runs the scenarios whose name matches, in the form the test runner of the language takes: `StepRulesTest` or `"*goingBack*"` for Java, `"*going back*"` for Kotlin, `going_back` for Python and `"going back"` for the languages where a name is a sentence.
 The script starts Appium, runs the scenarios, and stops Appium.
 The Android emulator starts by itself and stays open afterwards.
 
@@ -46,7 +47,7 @@ The Android emulator starts by itself and stays open afterwards.
 | macOS with Xcode | Any iPhone simulator |
 | Android SDK | Any emulator |
 | Node.js | 22.22.2 or later, 24.15 or later, or 26 |
-| Java, for Java | 25, for example [Eclipse Temurin](https://adoptium.net/temurin/releases/?version=25) |
+| Java, for Java and Kotlin | 25, for example [Eclipse Temurin](https://adoptium.net/temurin/releases/?version=25) |
 | Python, for Python | 3.10 or later |
 | Ruby, for Ruby | 3.3 or later, for example from Homebrew; the one in macOS is older |
 
@@ -89,6 +90,7 @@ java/        the suite in Java
 python/      the suite in Python
 typescript/  the suite in TypeScript
 ruby/        the suite in Ruby
+kotlin/      the suite in Kotlin
 run.sh
 ```
 

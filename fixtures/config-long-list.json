@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "weeklyHours": { "minimum": 5, "maximum": 60 },
+  "equipmentRequirements": {
+    "bicycle": [
+      "insulated_delivery_bag",
+      "phone_mount",
+      "protective_helmet",
+      "reflective_gear",
+      "vehicle_documents"
+    ],
+    "scooter": ["insulated_delivery_bag"],
+    "car": ["insulated_delivery_bag"]
+  },
+  "capacity": {
+    "baseStopsPerHour": 2,
+    "transportMultipliers": { "bicycle": 1, "scooter": 1, "car": 1 },
+    "areaMultipliers": { "city_center": 1, "residential": 1, "mixed": 1 }
+  }
+}

@@ -2,7 +2,15 @@
 
 One Java and Appium test suite that runs the same user journey on two native apps: [RouteReady for iOS](https://github.com/dsprogramming/swiftui-uikit-server-driven-onboarding-claude-code) in SwiftUI and UIKit, and [RouteReady for Android](https://github.com/dsprogramming/kotlin-compose-server-driven-onboarding-maestro) in Jetpack Compose.
 
-The suite has one scenario so far: a courier goes from the welcome screen to a completed plan of 48 weekly stops.
+Sixteen scenarios run on both apps from the same code, about five minutes for both platforms at once.
+
+| Class | What it proves |
+|---|---|
+| `CompletePlanTest` | A courier reaches a completed plan of 48 weekly stops, cannot go back into it, and can plan another week from scratch |
+| `StepRulesTest` | Each step withholds Continue until its answer is complete and within the limits |
+| `KeptAnswersTest` | Going back, starting over and turning the device keep the answers |
+| `ConfigurationTest` | A configuration from the server reorders steps, changes limits and lists, and is discarded whole when it is broken |
+| `LargeTextTest` | Every step stays usable with accessibility text sizes |
 
 ## Run it
 
@@ -11,11 +19,13 @@ The suite has one scenario so far: a courier goes from the welcome screen to a c
 ./run.sh android --build
 ./run.sh all
 ./run.sh all --parallel
+./run.sh ios --only StepRulesTest
 ```
 
 `--build` builds the app from its project first; without it the last build is tested, even an old one.
 `--parallel` runs both platforms at the same time, which takes about half as long; without it Android goes first and iOS second.
-The script starts Appium, runs the scenario, and stops Appium.
+`--only` runs the scenarios whose class or name matches; the name takes `*`, for example `"*goingBack*"`.
+The script starts Appium, runs the scenarios, and stops Appium.
 The Android emulator starts by itself and stays open afterwards.
 
 ## What it needs
@@ -60,6 +70,7 @@ android.device=Medium_Phone_API_36.1
 ```text
 server/      Appium and its drivers, pinned
 config/      which app to install and which device to use
+fixtures/    configurations a server could send, copied from the iOS project
 src/test/java/io/routeready/e2e/
 ├── scenarios/   what a courier does and should see
 ├── screens/     how that is done on a screen, the same for both platforms
@@ -68,6 +79,11 @@ run.sh
 ```
 
 Both apps give their elements the same identifiers, such as `onboarding.primaryAction`, so one locator finds an element on either platform.
+
+A debug build of each app lets a test replace the configuration: iOS reads it from the launch environment and Android from the extras of the intent, and `platform/` hides the difference.
+A release build ignores both, so the suite needs debug builds.
+
+An iPhone keeps the app upright, so turning the device proves only that nothing is lost there; an Android phone rearranges the screen.
 
 ## When a run fails
 

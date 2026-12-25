@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "steps": [
+    { "id": "welcome", "type": "welcome" },
+    {
+      "id": "area",
+      "type": "service_area",
+      "options": ["city_center", "residential", "mixed"]
+    },
+    {
+      "id": "transport",
+      "type": "transport_mode",
+      "options": ["bicycle", "scooter", "car"]
+    },
+    { "id": "equipment", "type": "equipment_readiness" },
+    { "id": "availability", "type": "weekly_hours" },
+    { "id": "plan", "type": "capacity_summary" }
+  ]
+}

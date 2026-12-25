@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "steps": [
+    { "id": "welcome", "type": "welcome" },
+    { "id": "plan", "type": "capacity_summary" }
+  ]
+}

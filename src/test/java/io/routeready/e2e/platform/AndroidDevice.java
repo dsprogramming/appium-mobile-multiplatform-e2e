@@ -42,6 +42,15 @@ record AndroidDevice(String name, String serial) {
         return name;
     }
 
+    /** Sets the text size of the whole device and returns the earlier value, which has to be put back. */
+    static String setFontScale(String serial, String scale) {
+        String adb = tool("platform-tools/adb");
+        String earlier = Command.run(adb, "-s", serial, "shell", "settings", "get", "system", "font_scale").strip();
+        Command.run(adb, "-s", serial, "shell", "settings", "put", "system", "font_scale", scale);
+        // A device on which nobody has changed the size has no value yet.
+        return earlier.equals("null") ? "1.0" : earlier;
+    }
+
     /** The devices that are ready, by serial number, with the name of each emulator. */
     private static Map<String, String> connected() {
         Map<String, String> devices = new LinkedHashMap<>();

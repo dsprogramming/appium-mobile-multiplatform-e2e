@@ -1,6 +1,6 @@
 package io.routeready.e2e.screens
 
-/** The screens of the app, each with the identifier its title carries on both platforms. */
+/** The screens of the app, each with the identifier its title carries on every platform. */
 enum class Screen(name: String) {
     WELCOME("welcome"),
     TRANSPORT_MODE("transportMode"),

@@ -3,14 +3,14 @@
 
 Usage:
   ./e2e                        # asks where, in which language and on which platform
-  ./e2e local python           # Python on both platforms, on this computer
+  ./e2e local python           # Python on every platform, on this computer
   ./e2e local python ios       # the same on one platform
   ./e2e ci ruby android        # Ruby on Android, on GitHub: shows the command, starts after one "y" and waits
   ./e2e ci all                 # every language on GitHub
   ./e2e local java ios --only StepRulesTest   # options go to scripts/run.sh, or to hb ci
   ./e2e --self-test            # check this script without starting anything
 
-What is left out takes its default: Java, and both platforms.
+What is left out takes its default: Java, and every platform.
 On this computer it starts scripts/run.sh; on GitHub it starts "hb ci" of the Mobile Team Handbook, which asks before it starts anything.
 The languages and the platforms come from the manual inputs of the workflow, so they are not listed here once more.
 """
@@ -175,7 +175,7 @@ jobs:
     script = (ROOT / RUN).read_text(encoding="utf-8")
     languages = re.search(r"^every_language=\((.*)\)$", script, re.M)[1].split()
     expect("run.sh and the workflow have the same languages", sorted([*languages, "all"]) == sorted(inputs["language"][0]))
-    expect("run.sh and the workflow have the same platforms", sorted(inputs["platform"][0]) == ["all", "android", "ios"])
+    expect("run.sh and the workflow have the same platforms", sorted(inputs["platform"][0]) == ["all", "android", "ios", "web"])
 
     def typed(*arguments):
         return " ".join(plan(list(arguments), inputs, False))

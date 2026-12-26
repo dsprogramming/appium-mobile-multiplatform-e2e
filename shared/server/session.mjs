@@ -1,30 +1,13 @@
 // Chooses the device of a run and writes the session every language opens: build/session-<platform>.json.
 //
-// Usage: node shared/server/session.mjs ios|android
-//
-// A setting comes from the environment, or else from shared/config/local.properties, or else from shared/config/e2e.properties.
+// Usage: node shared/server/session.mjs ios|android|web
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const root = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { root, setting } from "./settings.mjs";
 
 class SetupError extends Error {}
-
-function readProperties(name) {
-	const path = join(root, "shared", "config", name);
-	if (!existsSync(path)) return {};
-	const lines = readFileSync(path, "utf8").split("\n").filter((line) => line.includes("=") && !line.startsWith("#"));
-	return Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf("=")).trim(), line.slice(line.indexOf("=") + 1).trim()]));
-}
-
-const properties = { ...readProperties("e2e.properties"), ...readProperties("local.properties") };
-
-function setting(key) {
-	return process.env[`E2E_${key.toUpperCase().replaceAll(".", "_")}`] ?? properties[key] ?? "";
-}
 
 function builtApp(key) {
 	const path = resolve(root, setting(key));
@@ -119,13 +102,29 @@ const platforms = {
 			},
 		};
 	},
+	web() {
+		builtApp("web.app");
+		return {
+			device: "Chrome",
+			capabilities: {
+				platformName: process.platform === "darwin" ? "mac" : "linux",
+				browserName: "chrome",
+				"appium:automationName": "Chromium",
+				"goog:chromeOptions": {
+					// Narrow, so the text wraps and a long list has to scroll.
+					args: ["--window-size=520,900", "--force-prefers-reduced-motion", ...(setting("web.headless") === "true" ? ["--headless=new"] : [])],
+				},
+			},
+			page: setting("web.url"),
+		};
+	},
 };
 
 const platform = process.argv[2];
 try {
-	const { device, capabilities } = platforms[platform]();
+	const { device, ...session } = platforms[platform]();
 	mkdirSync(join(root, "build"), { recursive: true });
-	writeFileSync(join(root, "build", `session-${platform}.json`), JSON.stringify({ platform, url: setting("appium.url"), capabilities }, null, "\t"));
+	writeFileSync(join(root, "build", `session-${platform}.json`), JSON.stringify({ platform, url: setting("appium.url"), ...session }, null, "\t"));
 	console.log(`${platform}: ${device}`);
 } catch (error) {
 	if (!(error instanceof SetupError)) throw error;

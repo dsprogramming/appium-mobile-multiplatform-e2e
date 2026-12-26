@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.appium.java_client.AppiumBy;
 import io.appium.java_client.AppiumDriver;
 import io.appium.java_client.AppiumFluentWait;
 import io.routeready.e2e.platform.Launch;
@@ -27,25 +26,28 @@ import org.openqa.selenium.interactions.Sequence;
 /**
  * What a courier can do in the app and see on the screen.
  *
- * <p>Every element is found by an identifier that iOS and Android share, so this class is the same for both.
+ * <p>Every element is found by an identifier that all platforms share, so this class is the same for each of them.
  */
 public final class CourierApp {
-    private static final By PRIMARY_ACTION = AppiumBy.id("onboarding.primaryAction");
-    private static final By SECONDARY_ACTION = AppiumBy.id("onboarding.secondaryAction");
-    private static final By ESTIMATE = AppiumBy.id("onboarding.capacityEstimate");
     private static final Duration PATIENCE = Duration.ofSeconds(60);
     private static final Duration REACTION = Duration.ofSeconds(3);
     private static final int MOST_SWIPES = 12;
-    private static final int MOST_TAPS = 3;
+    private static final int MOST_TRIES = 3;
 
     private final Platform platform;
     private final Function<Launch, AppiumDriver> opener;
+    private final By primaryAction;
+    private final By secondaryAction;
+    private final By estimate;
     private AppiumDriver driver;
     private Screen previous;
 
     public CourierApp(Platform platform, Function<Launch, AppiumDriver> opener) {
         this.platform = platform;
         this.opener = opener;
+        primaryAction = platform.byIdentifier("onboarding.primaryAction");
+        secondaryAction = platform.byIdentifier("onboarding.secondaryAction");
+        estimate = platform.byIdentifier("onboarding.capacityEstimate");
     }
 
     // What a courier does.
@@ -80,7 +82,7 @@ public final class CourierApp {
 
     public void changeTransport() {
         expect(Screen.EQUIPMENT_READINESS);
-        driver.findElement(SECONDARY_ACTION).click();
+        driver.findElement(secondaryAction).click();
     }
 
     public void chooseServiceArea(int index) {
@@ -97,11 +99,19 @@ public final class CourierApp {
 
     public void typeWeeklyHours(String hours) {
         expect(Screen.WEEKLY_HOURS);
-        WebElement field = driver.findElement(platform.textField());
-        field.click();
-        field.clear();
-        field.sendKeys(hours);
-        platform.finishTyping(driver);
+        for (int attempt = 1; attempt <= MOST_TRIES; attempt++) {
+            WebElement field = driver.findElement(platform.textField());
+            field.click();
+            field.clear();
+            field.sendKeys(hours);
+            if (happens("the field holds " + hours, () -> enteredHours().equals(hours))) {
+                platform.finishTyping(driver);
+                return;
+            }
+            // Text typed right after the field was cleared was seen to join the old one, so it is typed again, and the run says so.
+            System.err.println("Attempt " + attempt + " to type " + hours + " left " + enteredHours() + " in the field");
+        }
+        throw new AssertionError("The field does not take " + hours);
     }
 
     public void continueToNextStep() {
@@ -115,7 +125,7 @@ public final class CourierApp {
 
     public void startOver() {
         expect(Screen.CAPACITY_SUMMARY);
-        driver.findElement(SECONDARY_ACTION).click();
+        driver.findElement(secondaryAction).click();
     }
 
     public void planAnotherWeek() {
@@ -123,12 +133,12 @@ public final class CourierApp {
         tapPrimaryAction();
     }
 
-    /** The Back button of the navigation bar on iOS, and the system Back on Android. */
+    /** The Back button of the navigation bar on iOS, the system Back on Android, and Back of the browser on the web. */
     public void goBack() {
         driver.navigate().back();
     }
 
-    /** An iPhone keeps the app upright, while an Android phone rearranges the screen. */
+    /** An iPhone keeps the app upright, while an Android phone and a browser rearrange the screen. */
     public void turnTheDevice(ScreenOrientation orientation) {
         platform.turn(driver, orientation);
     }
@@ -137,9 +147,9 @@ public final class CourierApp {
     public void tapOption(int index) {
         By option = option(index);
         assertTrue(scrollToOption(index), "Option " + index + " of " + previous + " cannot be scrolled into view");
-        for (int tap = 1; tap <= MOST_TAPS; tap++) {
+        for (int tap = 1; tap <= MOST_TRIES; tap++) {
             driver.findElement(option).click();
-            if (becomesChosen(option)) return;
+            if (happens("the option is chosen", () -> platform.isChosen(driver.findElement(option)))) return;
             // A tap right after a screen opened was seen to get lost, so it is repeated, and the run says so.
             System.err.println("Tap " + tap + " on option " + index + " of " + previous + " chose nothing");
         }
@@ -164,23 +174,23 @@ public final class CourierApp {
     }
 
     public void expectContinueAvailable() {
-        waitUntil("Continue is available on " + previous, () -> driver.findElement(PRIMARY_ACTION).isEnabled());
+        waitUntil("Continue is available on " + previous, () -> driver.findElement(primaryAction).isEnabled());
     }
 
     public void expectContinueUnavailable(String reason) {
-        assertFalse(driver.findElement(PRIMARY_ACTION).isEnabled(), "Continue should not be available: " + reason);
+        assertFalse(driver.findElement(primaryAction).isEnabled(), "Continue should not be available: " + reason);
     }
 
     /** The summary and the completion screen both show an estimate, for example "48 stops", so it is read only when one is left. */
     public void expectEstimatedStops(int stops) {
-        waitUntil("there is one estimate", () -> driver.findElements(ESTIMATE).size() == 1);
-        String estimate = driver.findElement(ESTIMATE).getText();
-        assertEquals(stops, Integer.parseInt(estimate.split("\\s")[0]), "The estimate on " + previous);
+        waitUntil("there is one estimate", () -> driver.findElements(estimate).size() == 1);
+        String shown = driver.findElement(estimate).getText();
+        assertEquals(stops, Integer.parseInt(shown.split("\\s")[0]), "The estimate on " + previous);
     }
 
     public void expectEnteredHours(String hours) {
         expect(Screen.WEEKLY_HOURS);
-        waitUntil("the field holds " + hours, () -> driver.findElement(platform.textField()).getText().equals(hours));
+        waitUntil("the field holds " + hours, () -> enteredHours().equals(hours));
     }
 
     /** Goes through the whole list and back, so neither end can be out of reach, with Continue staying where it is. */
@@ -193,30 +203,30 @@ public final class CourierApp {
     }
 
     public void expectContinueWithinReach() {
-        assertTrue(isVisible(PRIMARY_ACTION), "Continue is out of reach on " + previous);
+        assertTrue(isVisible(primaryAction), "Continue is out of reach on " + previous);
     }
 
-    /** Going back from the finished plan leaves it finished on iOS and leaves the app on Android, and never reopens the flow. */
+    /** Going back from the finished plan leaves it finished on iOS and the web and leaves the app on Android, and never reopens the flow. */
     public void expectNoWayBackToThePlan() {
         goBack();
-        try {
-            waitUntil("the plan is open again", REACTION, () -> isVisible(title(Screen.CAPACITY_SUMMARY)));
-        } catch (TimeoutException _) {
-            return;
-        }
-        throw new AssertionError("Back reopened the plan after it was finished");
+        boolean isOpenAgain = happens("the plan is open again", () -> isVisible(title(Screen.CAPACITY_SUMMARY)));
+        assertFalse(isOpenAgain, "Back reopened the plan after it was finished");
     }
 
     // How it is done.
 
     private void tapPrimaryAction() {
         expectContinueAvailable();
-        driver.findElement(PRIMARY_ACTION).click();
+        driver.findElement(primaryAction).click();
     }
 
-    private boolean becomesChosen(By option) {
+    private String enteredHours() {
+        return platform.enteredText(driver.findElement(platform.textField()));
+    }
+
+    private boolean happens(String what, BooleanSupplier condition) {
         try {
-            waitUntil("the option is chosen", REACTION, () -> platform.isChosen(driver.findElement(option)));
+            waitUntil(what, REACTION, condition);
             return true;
         } catch (TimeoutException _) {
             return false;
@@ -234,7 +244,7 @@ public final class CourierApp {
     }
 
     private boolean isWithinReach(By option) {
-        int bottom = driver.findElement(PRIMARY_ACTION).getRect().y;
+        int bottom = driver.findElement(primaryAction).getRect().y;
         return driver.findElements(option).stream().filter(WebElement::isDisplayed).anyMatch(element -> {
             Rectangle frame = element.getRect();
             return frame.y + frame.height / 2 < bottom;
@@ -254,12 +264,12 @@ public final class CourierApp {
                 .addAction(finger.createPointerUp(PointerInput.MouseButton.LEFT.asArg()))));
     }
 
-    private static By title(Screen screen) {
-        return AppiumBy.id(screen.identifier);
+    private By title(Screen screen) {
+        return platform.byIdentifier(screen.identifier);
     }
 
-    private static By option(int index) {
-        return AppiumBy.id("onboarding.option." + index);
+    private By option(int index) {
+        return platform.byIdentifier("onboarding.option." + index);
     }
 
     private boolean isVisible(By locator) {

@@ -1,11 +1,11 @@
 #!/bin/bash
-# Starts Appium, runs the same scenarios in one language or in all of them, on one platform or on both, and stops Appium.
+# Starts Appium, runs the same scenarios in one language or in all of them, on one platform or on all of them, and stops Appium.
 #
-# Usage: scripts/run.sh ios|android|all [--lang LANGUAGE] [--parallel] [--build] [--only NAME]
+# Usage: scripts/run.sh ios|android|web|all [--lang LANGUAGE] [--parallel] [--build] [--only NAME]
 #
 # --lang is one of the languages below, java when it is left out, or all, which runs them one after another.
 # --only runs the scenarios whose name matches, in the form the test runner of the language takes.
-# --parallel runs both platforms at the same time instead of one after the other.
+# --parallel runs the platforms at the same time instead of one after the other.
 # --build builds the app from its project first; without it the last build is tested, even an old one.
 # The paths and the devices are in shared/config/e2e.properties, and shared/config/local.properties overrides them for one computer.
 
@@ -15,13 +15,13 @@ cd "$(dirname "$0")/.." || exit 1
 every_language=(java kotlin python ruby typescript csharp)
 
 usage() {
-	echo "Usage: scripts/run.sh ios|android|all [--lang $(IFS="|"; echo "${every_language[*]}")|all] [--parallel] [--build] [--only NAME]" >&2
+	echo "Usage: scripts/run.sh ios|android|web|all [--lang $(IFS="|"; echo "${every_language[*]}")|all] [--parallel] [--build] [--only NAME]" >&2
 	exit 64
 }
 
 case "${1:-}" in
-	ios | android) platforms=("$1") ;;
-	all) platforms=(android ios) ;;
+	ios | android | web) platforms=("$1") ;;
+	all) platforms=(android ios web) ;;
 	*) usage ;;
 esac
 shift
@@ -44,7 +44,7 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
-# The same rule as in shared/server/session.mjs: an environment variable wins over local.properties, which wins over e2e.properties.
+# The same rule as in shared/server/settings.mjs: an environment variable wins over local.properties, which wins over e2e.properties.
 setting() {
 	local variable
 	variable="E2E_$(printf '%s' "$1" | tr 'a-z.' 'A-Z_')"
@@ -76,6 +76,8 @@ build_ios() {
 
 build_android() { (cd "$(setting android.project)" && ./gradlew --console=plain -q :app:assembleDebug); }
 
+build_web() { (cd "$(setting web.project)" && npm ci --no-fund --no-audit && npm run build -- --logLevel warn); }
+
 if [ "$build" -eq 1 ]; then
 	for platform in "${platforms[@]}"; do
 		echo "Building the $platform app"
@@ -83,7 +85,8 @@ if [ "$build" -eq 1 ]; then
 	done
 fi
 
-if [ ! -x shared/server/node_modules/.bin/appium ]; then
+# npm writes this list after an installation, so an older one misses what has been added since.
+if [ ! shared/server/node_modules/.package-lock.json -nt shared/server/package-lock.json ]; then
 	echo "Installing Appium and its drivers into shared/server/"
 	(cd shared/server && npm ci --no-fund --no-audit) || exit 1
 fi
@@ -95,18 +98,32 @@ if curl -s -o /dev/null "$url/status"; then
 	echo "Something already answers at $url: stop it, or set another appium.url." >&2
 	exit 1
 fi
+servers=()
+trap 'for server in ${servers[@]+"${servers[@]}"}; do kill "$server" 2>/dev/null; wait "$server" 2>/dev/null; done' EXIT
+
+if [[ " ${platforms[*]} " == *" web "* ]]; then
+	site="$(setting web.url)"
+	if curl -s -o /dev/null "$site"; then
+		echo "Something already answers at $site: stop it, or set another web.url." >&2
+		exit 1
+	fi
+	node shared/server/site.mjs >build/site.log 2>&1 &
+	servers+=($!)
+fi
+
 # Only this computer may connect, because the Android scenarios need shell commands to change the text size.
 shared/server/node_modules/.bin/appium --address 127.0.0.1 --port "${url##*:}" --allow-insecure uiautomator2:adb_shell --log-no-colors >build/appium.log 2>&1 &
 server=$!
-trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null' EXIT
+servers+=("$server")
 
 for _ in $(seq 1 60); do
 	curl -s -o /dev/null "$url/status" && break
 	if ! kill -0 "$server" 2>/dev/null; then tail -20 build/appium.log >&2; exit 1; fi
 	sleep 0.5
 done
+if [ -n "${site:-}" ] && ! curl -s -o /dev/null "$site"; then tail -20 build/site.log >&2; exit 1; fi
 
-# One Gradle build runs both platforms: with the configuration cache at the same time, and without it one by one.
+# One Gradle build runs every platform: with the configuration cache at the same time, and without it one by one.
 run_gradle() {
 	local language="$1" platform mode tasks=()
 	use_java || return 1
@@ -164,7 +181,7 @@ test_ruby() {
 	(cd suites/ruby && E2E_PLATFORM="$1" bundle exec rspec --format progress --format RspecJunitFormatter --out "$results/ruby/$1.xml" ${only:+--example-matches "$only"})
 }
 
-# The build comes first, because two platforms at the same time would build into one folder.
+# The build comes first, because several platforms at the same time would build into one folder.
 prepare_csharp() {
 	export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 	if [[ $'\n'"$(dotnet --list-sdks 2>/dev/null)" != *$'\n10.'* ]]; then

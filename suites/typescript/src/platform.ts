@@ -1,4 +1,4 @@
-// Everything that differs between the two platforms; screens and scenarios know nothing about it.
+// Everything that differs between the platforms; screens and scenarios know nothing about it.
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,19 +9,25 @@ export type Orientation = "LANDSCAPE" | "PORTRAIT";
 
 type Capabilities = Record<string, unknown>;
 
+/** The Appium server and the device of this run, which `shared/server/session.mjs` has written for every language. */
+interface Session {
+	url: string;
+	capabilities: Capabilities;
+	/** Where the web app is served; a platform that installs its app has none. */
+	page?: string;
+}
+
 /** The first session on a simulator builds WebDriverAgent, which takes minutes. */
 const LONGEST_REQUEST = 600_000;
 
 export abstract class Platform {
 	abstract readonly name: string;
-	/** The only text field of the app has no identifier on either platform, so its type finds it. */
+	/** The only text field of the app has no identifier on any platform, so its type finds it. */
 	abstract readonly textField: string;
 
-	/** Installs the app on the device and opens it with no earlier answers. */
+	/** Opens a fresh app with no earlier answers. */
 	async open(launch: Launch): Promise<Browser> {
-		const file = join(root, "build", `session-${this.name}.json`);
-		if (!existsSync(file)) throw new Error(`No ${file}: start the suite with ./e2e`);
-		const session = JSON.parse(readFileSync(file, "utf8")) as { url: string; capabilities: Capabilities };
+		const session = this.session();
 		const url = new URL(session.url);
 		return remote({
 			hostname: url.hostname,
@@ -35,6 +41,12 @@ export abstract class Platform {
 		});
 	}
 
+	protected session(): Session {
+		const file = join(root, "build", `session-${this.name}.json`);
+		if (!existsSync(file)) throw new Error(`No ${file}: start the suite with ./e2e`);
+		return JSON.parse(readFileSync(file, "utf8")) as Session;
+	}
+
 	/** Leaves the device as it was before `open`. */
 	async close(driver: Browser): Promise<void> {
 		await driver.deleteSession();
@@ -42,6 +54,15 @@ export abstract class Platform {
 
 	async turn(driver: Browser, orientation: Orientation): Promise<void> {
 		await driver.setOrientation(orientation);
+	}
+
+	/** Every platform has the same identifiers, and its own place for them. */
+	byIdentifier(identifier: string): string {
+		return `id:${identifier}`;
+	}
+
+	async enteredText(field: WebdriverIO.Element): Promise<string> {
+		return field.getText();
 	}
 
 	protected abstract launchCapabilities(launch: Launch): Capabilities;
@@ -126,7 +147,55 @@ class Android extends Platform {
 	}
 }
 
+class Web extends Platform {
+	readonly name = "web";
+	readonly textField = "input[type=text]";
+
+	/** The server of the page sends the configuration that its address names, as `shared/server/site.mjs` says. */
+	override async open(launch: Launch): Promise<Browser> {
+		const driver = await super.open(launch);
+		await driver.url(`${this.session().page}/${launch.flow ?? "bundled"}/${launch.config ?? "bundled"}/`);
+		return driver;
+	}
+
+	/** The size of the text is a setting of the browser, which is 16 pixels until a person changes it. */
+	protected launchCapabilities(launch: Launch): Capabilities {
+		const chrome = this.session().capabilities["goog:chromeOptions"] as Capabilities;
+		return { "goog:chromeOptions": { ...chrome, prefs: { "webkit.webprefs.default_font_size": launch.largeText ? 32 : 16 } } };
+	}
+
+	override byIdentifier(identifier: string): string {
+		return `[data-testid="${identifier}"]`;
+	}
+
+	override async enteredText(field: WebdriverIO.Element): Promise<string> {
+		return field.getValue();
+	}
+
+	/** An option is a label around the radio button or the checkbox that holds the state. */
+	async isChosen(option: WebdriverIO.Element): Promise<boolean> {
+		return option.$("input").isSelected();
+	}
+
+	/** A window has no orientation, so its width and height change places. */
+	override async turn(driver: Browser, orientation: Orientation): Promise<void> {
+		const { width, height } = await driver.getWindowSize();
+		const [short, long] = [Math.min(width, height), Math.max(width, height)];
+		await (orientation === "LANDSCAPE" ? driver.setWindowSize(long, short) : driver.setWindowSize(short, long));
+	}
+
+	/** A computer has no keyboard on the screen, so there is nothing to hide. */
+	async finishTyping(): Promise<void> {}
+}
+
 /** The platform of this run, which `scripts/run.sh` passes in the environment. */
 export function currentPlatform(): Platform {
-	return process.env.E2E_PLATFORM === "android" ? new Android() : new Ios();
+	switch (process.env.E2E_PLATFORM) {
+		case "android":
+			return new Android();
+		case "web":
+			return new Web();
+		default:
+			return new Ios();
+	}
 }

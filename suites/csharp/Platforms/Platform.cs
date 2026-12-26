@@ -4,29 +4,40 @@ using OpenQA.Selenium.Appium;
 
 namespace RouteReady.E2E.Platforms;
 
-/// <summary>Everything that differs between the two platforms; screens and scenarios know nothing about it.</summary>
+/// <summary>Everything that differs between the platforms; screens and scenarios know nothing about it.</summary>
 public abstract class Platform
 {
     /// <summary>The first session on a simulator builds WebDriverAgent, which takes minutes.</summary>
     protected static readonly TimeSpan LongestRequest = TimeSpan.FromMinutes(10);
 
     /// <summary>The platform of this run, which <c>scripts/run.sh</c> passes in the environment.</summary>
-    public static Platform Current() => Environment.GetEnvironmentVariable("E2E_PLATFORM") == "android" ? new Android() : new Ios();
+    public static Platform Current() => Environment.GetEnvironmentVariable("E2E_PLATFORM") switch
+    {
+        "android" => new Android(),
+        "web" => new Web(),
+        _ => new Ios(),
+    };
 
     public abstract string Name { get; }
 
-    /// <summary>The only text field of the app has no identifier on either platform, so its type finds it.</summary>
+    /// <summary>The only text field of the app has no identifier on any platform, so its type finds it.</summary>
     public abstract By TextField { get; }
 
-    /// <summary>Installs the app on the device and opens it with no earlier answers.</summary>
+    /// <summary>Opens a fresh app with no earlier answers.</summary>
     public virtual AppiumDriver Open(Launch launch)
     {
-        var file = Path.Combine(Repository.Root, "build", $"session-{Name}.json");
-        if (!File.Exists(file)) throw new InvalidOperationException($"No {file}: start the suite with ./e2e");
-        using var session = JsonDocument.Parse(File.ReadAllText(file));
+        using var session = Session();
         var options = new AppiumOptions();
         foreach (var capability in session.RootElement.GetProperty("capabilities").EnumerateObject()) Add(options, capability);
         return Connect(new Uri(session.RootElement.GetProperty("url").GetString()!), options, launch);
+    }
+
+    /// <summary>The Appium server and the device of this run, which <c>shared/server/session.mjs</c> has written for every language.</summary>
+    protected JsonDocument Session()
+    {
+        var file = Path.Combine(Repository.Root, "build", $"session-{Name}.json");
+        if (!File.Exists(file)) throw new InvalidOperationException($"No {file}: start the suite with ./e2e");
+        return JsonDocument.Parse(File.ReadAllText(file));
     }
 
     /// <summary>Leaves the device as it was before <see cref="Open"/>.</summary>
@@ -35,6 +46,11 @@ public abstract class Platform
     public virtual void Turn(AppiumDriver driver, ScreenOrientation orientation) => driver.Orientation = orientation;
 
     protected abstract AppiumDriver Connect(Uri server, AppiumOptions options, Launch launch);
+
+    /// <summary>Every platform has the same identifiers, and its own place for them.</summary>
+    public virtual By ByIdentifier(string identifier) => MobileBy.Id(identifier);
+
+    public virtual string EnteredText(AppiumElement field) => field.Text;
 
     public abstract bool IsChosen(AppiumElement option);
 
@@ -46,8 +62,11 @@ public abstract class Platform
         var value = capability.Value;
         switch (capability.Name)
         {
+            // The options for Chrome are the only ones that are not a single value, and they depend on the launch, so Web adds them.
+            case "goog:chromeOptions": break;
             case "platformName": options.PlatformName = value.GetString(); break;
             case "appium:automationName": options.AutomationName = value.GetString(); break;
+            case "browserName": options.BrowserName = value.GetString(); break;
             case "appium:app": options.App = value.GetString(); break;
             case "appium:deviceName": options.DeviceName = value.GetString(); break;
             case "appium:platformVersion": options.PlatformVersion = value.GetString(); break;

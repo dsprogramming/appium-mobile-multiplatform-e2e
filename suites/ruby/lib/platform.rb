@@ -4,22 +4,24 @@ require "appium_lib_core"
 require "json"
 require_relative "launch"
 
-# Everything that differs between the two platforms; screens and scenarios know nothing about it.
+# Everything that differs between the platforms; screens and scenarios know nothing about it.
 module Platform
   # The first session on a simulator builds WebDriverAgent, which takes minutes.
   LONGEST_REQUEST = 600
 
   # The platform of this run, which +scripts/run.sh+ passes in the environment.
-  def self.current = ENV["E2E_PLATFORM"] == "android" ? Android.new : Ios.new
+  def self.current
+    case ENV["E2E_PLATFORM"]
+    when "android" then Android.new
+    when "web" then Web.new
+    else Ios.new
+    end
+  end
 
-  # What both platforms do in the same way.
+  # What the platforms do in the same way.
   class Base
-    # Installs the app on the device and opens it with no earlier answers.
+    # Opens a fresh app with no earlier answers.
     def open(launch)
-      file = File.join(ROOT, "build", "session-#{name}.json")
-      raise "No #{file}: start the suite with ./e2e" unless File.exist?(file)
-
-      session = JSON.parse(File.read(file))
       client = Selenium::WebDriver::Remote::Http::Default.new(open_timeout: 60, read_timeout: LONGEST_REQUEST)
       Appium::Core.for(capabilities: session["capabilities"].merge(launch_capabilities(launch)))
                   .start_driver(server_url: session["url"], http_client_ops: { http_client: client })
@@ -31,13 +33,28 @@ module Platform
     def turn(driver, orientation)
       driver.rotation = orientation
     end
+
+    # Every platform has the same identifiers, and its own place for them.
+    def by_identifier(identifier) = { id: identifier }
+
+    def entered_text(field) = field.text
+
+    private
+
+    # The Appium server and the device of this run, which +shared/server/session.mjs+ has written for every language.
+    def session
+      file = File.join(ROOT, "build", "session-#{name}.json")
+      raise "No #{file}: start the suite with ./e2e" unless File.exist?(file)
+
+      JSON.parse(File.read(file))
+    end
   end
 
   # Drives the app through XCUITest.
   class Ios < Base
     def name = "ios"
 
-    # The only text field of the app has no identifier on either platform, so its type finds it.
+    # The only text field of the app has no identifier on any platform, so its type finds it.
     def text_field = { class: "XCUIElementTypeTextField" }
 
     def chosen?(option) = option.selected?
@@ -103,6 +120,43 @@ module Platform
     def launch_capabilities(launch)
       extras = { "routeready.flow" => launch.flow_json, "routeready.config" => launch.config_json }.compact
       { "appium:optionalIntentArguments" => extras.map { |name, text| "--es #{name} #{[text].pack("m0")}" }.join(" ") }
+    end
+  end
+
+  # Drives the page in Chrome through Chromium.
+  class Web < Base
+    def name = "web"
+
+    def text_field = { css: "input[type=text]" }
+
+    # The server of the page sends the configuration that its address names, as +shared/server/site.mjs+ says.
+    def open(launch)
+      super.tap { |driver| driver.get("#{session["page"]}/#{launch.flow || "bundled"}/#{launch.config || "bundled"}/") }
+    end
+
+    def by_identifier(identifier) = { css: "[data-testid=\"#{identifier}\"]" }
+
+    def entered_text(field) = field.property("value")
+
+    # An option is a label around the radio button or the checkbox that holds the state.
+    def chosen?(option) = option.find_element(css: "input").selected?
+
+    # A window has no orientation, so its width and height change places.
+    def turn(driver, orientation)
+      window = driver.manage.window
+      short, long = [window.size.width, window.size.height].sort
+      orientation == :landscape ? window.resize_to(long, short) : window.resize_to(short, long)
+    end
+
+    # A computer has no keyboard on the screen, so there is nothing to hide.
+    def finish_typing(_driver) = nil
+
+    private
+
+    # The size of the text is a setting of the browser, which is 16 pixels until a person changes it.
+    def launch_capabilities(launch)
+      text_size = { "webkit.webprefs.default_font_size" => launch.large_text ? 32 : 16 }
+      { "goog:chromeOptions" => session["capabilities"]["goog:chromeOptions"].merge("prefs" => text_size) }
     end
   end
 end

@@ -2,7 +2,7 @@ from enum import Enum
 
 
 class Screen(Enum):
-    """The screens of the app, each with the identifier its title carries on both platforms."""
+    """The screens of the app, each with the identifier its title carries on every platform."""
 
     WELCOME = "welcome"
     TRANSPORT_MODE = "transportMode"

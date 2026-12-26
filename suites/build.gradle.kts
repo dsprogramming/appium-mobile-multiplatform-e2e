@@ -9,7 +9,7 @@ plugins {
 val repository: File = rootDir.parentFile
 layout.buildDirectory = repository.resolve("build")
 
-// Every JVM language uses the same Appium client, the same JUnit and the same way to run on two platforms.
+// Every JVM language uses the same Appium client, the same JUnit and the same way to run on every platform.
 subprojects {
     apply(plugin = "java")
 
@@ -36,8 +36,8 @@ subprojects {
     val language = name
     val results = rootProject.layout.buildDirectory
 
-    // One task drives one platform, so both can run in one build, one after the other or at the same time.
-    listOf("android", "ios").forEach { platform ->
+    // One task drives one platform, so all can run in one build, one after the other or at the same time.
+    listOf("android", "ios", "web").forEach { platform ->
         tasks.register<Test>("${platform}Test") {
             description = "Runs the scenarios on $platform."
             group = "verification"
@@ -72,7 +72,7 @@ subprojects {
     }
 }
 
-/** Names the platform in the output, where two platforms may be mixed. */
+/** Names the platform in the output, where several platforms may be mixed. */
 class PlatformReport(private val platform: String) : TestListener {
     override fun beforeSuite(suite: TestDescriptor) {}
 

@@ -1,5 +1,5 @@
 name: Set up the suite
-description: Installs Appium and the tools of one language, the same way for Android and iOS.
+description: Installs Appium and the tools of one language, the same way for every platform.
 
 inputs:
   language:

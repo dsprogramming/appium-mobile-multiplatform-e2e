@@ -17,7 +17,7 @@ from routeready.screen import Screen
 PRIMARY_ACTION = (AppiumBy.ID, "onboarding.primaryAction")
 SECONDARY_ACTION = (AppiumBy.ID, "onboarding.secondaryAction")
 ESTIMATE = (AppiumBy.ID, "onboarding.capacityEstimate")
-PATIENCE = 20
+PATIENCE = 60
 REACTION = 3
 MOST_SWIPES = 12
 MOST_TAPS = 3

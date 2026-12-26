@@ -99,7 +99,7 @@ The short command shows what it is going to start, starts it after one `y`, wait
 It works through the scripts of the [Mobile Team Handbook](https://github.com/dsprogramming/mobile-team-handbook) in `scripts/handbook`, which are updated with `scripts/handbook/hb update` and not edited here.
 `scripts/handbook/hb ci --list` shows the last runs, and `scripts/handbook/hb ci --report` explains the last failure.
 
-The same without a terminal: open [Actions > E2E](https://github.com/dsprogramming/appium-mobile-multiplatform-e2e/actions/workflows/e2e.yml), press **Run workflow**, and choose the language and the platform.
+The same without a terminal: open [Actions > E2E](https://github.com/dsprogramming/appium-multiplatform-e2e/actions/workflows/e2e.yml), press **Run workflow**, and choose the language and the platform.
 
 Runs started by hand do not cancel each other, so several languages can be started in a row.
 Each language and platform is a job of its own, and keeps its results, screenshots, and the Appium log for 14 days.

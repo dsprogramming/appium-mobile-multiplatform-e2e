@@ -1,3 +1,3 @@
-rootProject.name = "appium-mobile-multiplatform-e2e"
+rootProject.name = "appium-multiplatform-e2e"
 
 include("java", "kotlin")

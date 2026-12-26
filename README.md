@@ -1,8 +1,8 @@
 <div align="center">
 
-# 📱 Appium Mobile Multiplatform E2E
+# 📱 Appium Multiplatform E2E
 
-### One test suite for two native apps, written in six languages
+### One cross-platform test architecture, six language implementations
 
 The same 16 user journeys run on iOS, in SwiftUI and UIKit, and on Android, in Jetpack Compose.<br/>
 Same scenarios, same names, same locators, in the style of each language.
@@ -14,7 +14,7 @@ Same scenarios, same names, same locators, in the style of each language.
 **[CI](#-ci-on-github)** ·
 **[Roadmap](docs/ROADMAP.md)**
 
-[![E2E](https://github.com/dsprogramming/appium-mobile-multiplatform-e2e/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/dsprogramming/appium-mobile-multiplatform-e2e/actions/workflows/e2e.yml)
+[![E2E](https://github.com/dsprogramming/appium-multiplatform-e2e/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/dsprogramming/appium-multiplatform-e2e/actions/workflows/e2e.yml)
 [![Appium](https://img.shields.io/badge/Appium-4.1.0-662D91?logo=appium&logoColor=white)](shared/server/package.json)
 [![iOS](https://img.shields.io/badge/iOS-XCUITest-lightgrey?logo=apple&logoColor=white)](https://github.com/dsprogramming/swiftui-uikit-server-driven-onboarding-claude-code)
 [![Android](https://img.shields.io/badge/Android-UiAutomator2-34A853?logo=android&logoColor=white)](https://github.com/dsprogramming/kotlin-compose-server-driven-onboarding-maestro)
@@ -33,8 +33,23 @@ Same scenarios, same names, same locators, in the style of each language.
 |:---:|:---:|
 | <img src="docs/images/transport-ios.png" width="240" alt="The transport step on an iPhone, with Car selected"> | <img src="docs/images/transport-android.png" width="240" alt="The transport step on an Android phone, with Bicycle selected"> |
 
+## 📱 Platforms
+
+| Platform | Driver | App under test | Flow | Status |
+|---|---|---|---|---|
+| [iOS](https://github.com/dsprogramming/swiftui-uikit-server-driven-onboarding-claude-code) | XCUITest | `v0.0.3` | Version 1 | ✅ Ready |
+| [Android](https://github.com/dsprogramming/kotlin-compose-server-driven-onboarding-maestro) | UiAutomator2 | `v0.0.3` | Version 1 | ✅ Ready |
+| [Web](https://github.com/dsprogramming/typescript-server-driven-onboarding-playwright) | Not chosen yet | | Version 1 | 🚧 In progress |
+| [macOS](https://github.com/dsprogramming/macos-cpp-appkit-server-driven-onboarding) | Mac2 | | Version 2 | 🚧 In progress |
+| Windows | Not chosen yet | | Version 2 | 📋 Planned |
+| Linux | Not chosen yet | | Version 2 | 📋 Planned |
+
+Only iOS and Android run here today; the [roadmap](docs/ROADMAP.md) says what each of the others needs.
+The flow is the list of steps an app shows, and its version belongs to the [contract](https://github.com/dsprogramming/server-driven-app-contracts), not to the release of an app.
+
 ## 📑 Contents
 
+- [📱 Platforms](#-platforms)
 - [✨ At a glance](#-at-a-glance)
 - [🚀 Quick start](#-quick-start)
 - [🌍 Six languages](#-six-languages)
@@ -49,7 +64,7 @@ Same scenarios, same names, same locators, in the style of each language.
 ## ✨ At a glance
 
 - **Two native apps, one suite.** Both apps give their elements the same identifiers, so one locator finds an element on either platform.
-- **Six languages, one set of scenarios.** [A script](scripts/check-scenarios.mjs) proves that no language misses a scenario or adds one of its own.
+- **Six languages, one set of scenarios.** Each language has its own implementation, nothing is generated, and [a script](scripts/check-scenarios.mjs) proves that no language misses a scenario or adds one of its own.
 - **Results, not appearances.** A scenario checks the exact number of weekly stops, with the arithmetic in a comment beside it.
 - **A server's configuration is part of the test.** Scenarios replace the configuration of the app, including with a broken one.
 - **One command for every run.** `./e2e` starts any language on any platform, on this computer or on GitHub.
@@ -149,7 +164,7 @@ flowchart LR
 |---|---|
 | A push to `main` or a pull request, unless it changes only Markdown | Java on both platforms |
 | Every Monday | Every language on both platforms |
-| By hand, with `./e2e ci` or [Run workflow](https://github.com/dsprogramming/appium-mobile-multiplatform-e2e/actions/workflows/e2e.yml) | Any language, or all of them, on one platform or on both |
+| By hand, with `./e2e ci` or [Run workflow](https://github.com/dsprogramming/appium-multiplatform-e2e/actions/workflows/e2e.yml) | Any language, or all of them, on one platform or on both |
 
 The apps are not built there: the suite tests the debug builds from the releases named in [`e2e.yml`](.github/workflows/e2e.yml).
 Each job keeps its results, screenshots, and the Appium log for 14 days.

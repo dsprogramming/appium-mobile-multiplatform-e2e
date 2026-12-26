@@ -6,5 +6,5 @@ modules = ["ci"]
 folder = "scripts/handbook"
 
 [project]
-repo = "dsprogramming/appium-mobile-multiplatform-e2e"
+repo = "dsprogramming/appium-multiplatform-e2e"
 trunk = "main"

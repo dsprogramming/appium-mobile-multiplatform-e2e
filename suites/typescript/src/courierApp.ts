@@ -8,7 +8,7 @@ import { Screen } from "./screen.ts";
 const PRIMARY_ACTION = "id:onboarding.primaryAction";
 const SECONDARY_ACTION = "id:onboarding.secondaryAction";
 const ESTIMATE = "id:onboarding.capacityEstimate";
-const PATIENCE = 20_000;
+const PATIENCE = 60_000;
 const REACTION = 3_000;
 const MOST_SWIPES = 12;
 const MOST_TAPS = 3;

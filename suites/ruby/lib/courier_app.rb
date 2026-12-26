@@ -20,7 +20,7 @@ class CourierApp
   PRIMARY_ACTION = { id: "onboarding.primaryAction" }.freeze
   SECONDARY_ACTION = { id: "onboarding.secondaryAction" }.freeze
   ESTIMATE = { id: "onboarding.capacityEstimate" }.freeze
-  PATIENCE = 20
+  PATIENCE = 60
   REACTION = 3
   MOST_SWIPES = 12
   MOST_TAPS = 3

@@ -94,6 +94,8 @@ const platforms = {
 				"appium:platformVersion": device.version,
 				// The first session builds WebDriverAgent, which takes minutes rather than seconds.
 				"appium:wdaLaunchTimeout": 300_000,
+				// Without the first, Appium restarts a simulator that runs without a window; without the second, it builds WebDriverAgent again.
+				...(setting("ios.prepared") === "true" && { "appium:isHeadless": true, "appium:usePrebuiltWDA": true }),
 			},
 		};
 	},

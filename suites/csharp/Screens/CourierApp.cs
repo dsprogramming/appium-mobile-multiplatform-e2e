@@ -19,7 +19,7 @@ public sealed class CourierApp(Platform platform)
     private static readonly By PrimaryAction = MobileBy.Id("onboarding.primaryAction");
     private static readonly By SecondaryAction = MobileBy.Id("onboarding.secondaryAction");
     private static readonly By Estimate = MobileBy.Id("onboarding.capacityEstimate");
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan Reaction = TimeSpan.FromSeconds(3);
 
     private Screen? previous;

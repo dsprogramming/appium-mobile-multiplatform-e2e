@@ -141,6 +141,8 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       E2E_IOS_APP: build/apps/RouteReady.app
       E2E_IOS_DEVICE: iPhone 17 Pro
+      # The step below starts the simulator and builds WebDriverAgent, so Appium must not do either again.
+      E2E_IOS_PREPARED: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 

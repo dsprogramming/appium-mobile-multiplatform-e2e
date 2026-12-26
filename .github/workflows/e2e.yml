@@ -3,7 +3,7 @@ name: E2E
 # Java runs by itself on every change; every language runs once a week; a person can run any of them at any time:
 # Actions > E2E > Run workflow, or `./e2e ci python android`.
 run-name: >-
-  ${{ github.event_name == 'workflow_dispatch' && format('{0} on {1}', inputs.language, inputs.platform == 'all' && 'Android and iOS' || inputs.platform)
+  ${{ github.event_name == 'workflow_dispatch' && format('{0} on {1}', inputs.language, inputs.platform == 'all' && 'every platform' || inputs.platform)
   || github.event_name == 'schedule' && 'Every language, weekly' || '' }}
 
 on:
@@ -25,7 +25,7 @@ on:
         description: Platform
         type: choice
         default: all
-        options: [all, android, ios]
+        options: [all, android, ios, web]
 
 permissions:
   contents: read
@@ -36,11 +36,13 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The releases of the two apps that the suite tests.
+  # The releases of the apps that the suite tests.
   ANDROID_APP_REPOSITORY: dsprogramming/kotlin-compose-server-driven-onboarding-maestro
   ANDROID_APP_RELEASE: v0.0.3
   IOS_APP_REPOSITORY: dsprogramming/swiftui-uikit-server-driven-onboarding-claude-code
   IOS_APP_RELEASE: v0.0.3
+  WEB_APP_REPOSITORY: dsprogramming/typescript-server-driven-onboarding-playwright
+  WEB_APP_RELEASE: v0.1.0
 
 jobs:
   plan:
@@ -73,7 +75,7 @@ jobs:
   android:
     name: ${{ matrix.language }} on Android
     needs: plan
-    if: inputs.platform != 'ios'
+    if: inputs.platform != 'ios' && inputs.platform != 'web'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -129,7 +131,7 @@ jobs:
   ios:
     name: ${{ matrix.language }} on iOS
     needs: plan
-    if: inputs.platform != 'android'
+    if: inputs.platform != 'android' && inputs.platform != 'web'
     # The same image as in the iOS project, because macos-latest often gives no machine at all.
     runs-on: macos-15-intel
     timeout-minutes: 90
@@ -176,6 +178,56 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ matrix.language }}-ios
+          path: |
+            build/test-results
+            build/reports
+            build/failures
+            build/appium.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  web:
+    name: ${{ matrix.language }} on the web
+    needs: plan
+    if: inputs.platform != 'android' && inputs.platform != 'ios'
+    # The image has Chrome, and Appium downloads the ChromeDriver of the same version.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(needs.plan.outputs.languages) }}
+    env:
+      E2E_WEB_APP: build/apps/web/dist
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: ./.github/actions/set-up-suite
+        with:
+          language: ${{ matrix.language }}
+
+      # A release of the web app has no built files, so they are built from its tag.
+      - name: Check out the app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ env.WEB_APP_REPOSITORY }}
+          ref: ${{ env.WEB_APP_RELEASE }}
+          path: build/apps/web
+
+      - name: Build the app
+        run: npm ci --no-fund --no-audit && npm run build
+        working-directory: build/apps/web
+
+      - name: Run the scenarios
+        env:
+          SUITE_LANGUAGE: ${{ matrix.language }}
+        run: scripts/run.sh web --lang "$SUITE_LANGUAGE"
+
+      - name: Upload the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.language }}-web
           path: |
             build/test-results
             build/reports

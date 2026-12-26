@@ -1,4 +1,4 @@
-"""Everything that differs between the two platforms; screens and scenarios know nothing about it."""
+"""Everything that differs between the platforms; screens and scenarios know nothing about it."""
 
 import json
 import os
@@ -23,15 +23,21 @@ LONGEST_REQUEST = 600
 
 class Platform(ABC):
     name: str
-    # The only text field of the app has no identifier on either platform, so its type finds it.
+    # The only text field of the app has no identifier on any platform, so its type finds it.
     text_field: Locator
 
     def open(self, launch: Launch) -> WebDriver:
-        """Installs the app on the device and opens it with no earlier answers."""
+        """Opens a fresh app with no earlier answers."""
+        return self._connect(self._session(), launch)
+
+    def _session(self) -> dict:
+        """The Appium server and the device of this run, which `shared/server/session.mjs` has written for every language."""
         file = ROOT / "build" / f"session-{self.name}.json"
         if not file.exists():
             raise RuntimeError(f"No {file}: start the suite with ./e2e")
-        session = json.loads(file.read_text(encoding="utf-8"))
+        return json.loads(file.read_text(encoding="utf-8"))
+
+    def _connect(self, session: dict, launch: Launch) -> WebDriver:
         options = AppiumOptions().load_capabilities({**session["capabilities"], **self.launch_capabilities(launch)})
         return webdriver.Remote(options=options, client_config=AppiumClientConfig(session["url"], timeout=LONGEST_REQUEST))
 
@@ -41,6 +47,13 @@ class Platform(ABC):
 
     def turn(self, driver: WebDriver, orientation: str) -> None:
         driver.orientation = orientation
+
+    def by_identifier(self, identifier: str) -> Locator:
+        """Every platform has the same identifiers, and its own place for them."""
+        return (AppiumBy.ID, identifier)
+
+    def entered_text(self, field: WebElement) -> str:
+        return field.text
 
     @abstractmethod
     def launch_capabilities(self, launch: Launch) -> dict: ...
@@ -121,6 +134,41 @@ class Android(Platform):
         driver.hide_keyboard()
 
 
+class Web(Platform):
+    name = "web"
+    text_field = (AppiumBy.CSS_SELECTOR, "input[type=text]")
+
+    def _connect(self, session: dict, launch: Launch) -> WebDriver:
+        """The server of the page sends the configuration that its address names, as `shared/server/site.mjs` says."""
+        driver = super()._connect(session, launch)
+        driver.get(f"{session['page']}/{launch.flow or 'bundled'}/{launch.config or 'bundled'}/")
+        return driver
+
+    def launch_capabilities(self, launch: Launch) -> dict:
+        """The size of the text is a setting of the browser, which is 16 pixels until a person changes it."""
+        chrome = self._session()["capabilities"]["goog:chromeOptions"]
+        return {"goog:chromeOptions": {**chrome, "prefs": {"webkit.webprefs.default_font_size": 32 if launch.large_text else 16}}}
+
+    def by_identifier(self, identifier: str) -> Locator:
+        return (AppiumBy.CSS_SELECTOR, f'[data-testid="{identifier}"]')
+
+    def is_chosen(self, option: WebElement) -> bool:
+        """An option is a label around the radio button or the checkbox that holds the state."""
+        return option.find_element(AppiumBy.TAG_NAME, "input").is_selected()
+
+    def entered_text(self, field: WebElement) -> str:
+        return field.get_property("value")
+
+    def turn(self, driver: WebDriver, orientation: str) -> None:
+        """A window has no orientation, so its width and height change places."""
+        size = driver.get_window_size()
+        short, long = sorted((size["width"], size["height"]))
+        driver.set_window_size(*((long, short) if orientation == "LANDSCAPE" else (short, long)))
+
+    def finish_typing(self, driver: WebDriver) -> None:
+        """A computer has no keyboard on the screen, so there is nothing to hide."""
+
+
 def current_platform() -> Platform:
     """The platform of this run, which `scripts/run.sh` passes in the environment."""
-    return {"ios": Ios, "android": Android}[os.environ.get("E2E_PLATFORM", "ios")]()
+    return {"ios": Ios, "android": Android, "web": Web}[os.environ.get("E2E_PLATFORM", "ios")]()

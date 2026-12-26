@@ -12,6 +12,7 @@
 |---|---|
 | macOS with Xcode | Any iPhone simulator |
 | Android SDK | Any emulator |
+| Google Chrome, for the web | Any current version; Appium downloads the ChromeDriver that fits it |
 | Node.js | 22.23.4 or later, 24.22.1 or later, or 26.12.1 or later |
 | Java, for Java and Kotlin | 25, for example [Eclipse Temurin](https://adoptium.net/temurin/releases/?version=25) |
 | Python, for Python | 3.10 or later |
@@ -19,11 +20,11 @@
 | .NET, for C# | [SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0) |
 
 Only the platform and the language you run are needed.
-Appium 4.1.0 and its two drivers are pinned in `shared/server/` and are installed there on the first run, not globally.
+Appium 4.1.0 and its three drivers are pinned in `shared/server/` and are installed there on the first run and after an update, not globally.
 The packages of each language are pinned as well, and stay in its folder or in the cache of its build tool.
 
 The suite tests the releases of the apps named at the top of [`e2e.yml`](../.github/workflows/e2e.yml), so check out those tags before a run with `--build`.
-Both app projects are expected next to this folder; other paths are set in [`shared/config/e2e.properties`](../shared/config/e2e.properties).
+The app projects are expected next to this folder; other paths are set in [`shared/config/e2e.properties`](../shared/config/e2e.properties).
 
 ## On this computer
 
@@ -33,13 +34,13 @@ Both app projects are expected next to this folder; other paths are set in [`sha
 ./e2e local python ios
 ```
 
-What is left out takes its default: Java, and both platforms.
+What is left out takes its default: Java, and every platform.
 It starts [`scripts/run.sh`](../scripts/run.sh), and passes these options on to it:
 
 | Option | What it does |
 |---|---|
 | `--build` | Builds the app from its project first; without it the last build is tested, even an old one |
-| `--parallel` | Runs both platforms at the same time, which takes about half as long; without it Android goes first and iOS second |
+| `--parallel` | Runs the platforms at the same time; without it Android goes first, iOS second, and the web last |
 | `--only NAME` | Runs the scenarios whose name matches |
 
 ```bash
@@ -60,7 +61,7 @@ It starts [`scripts/run.sh`](../scripts/run.sh), and passes these options on to 
 
 The script starts Appium, runs the scenarios, and stops Appium.
 The Android emulator starts by itself and stays open afterwards.
-Both platforms at once take about three minutes in one language.
+All platforms at once take about three minutes in one language, and the web alone takes about half a minute.
 
 ## Which device it uses
 
@@ -71,6 +72,9 @@ The suite takes the first of these that exists, and prints its name:
 3. any other one on this computer, which Appium starts.
 
 A connected Android phone is used only when it is named by its serial number.
+
+The web runs in the Chrome of this computer, in a window of its own that is not shown and shares nothing with yours.
+Set `web.headless=false` to watch it.
 
 Name a device for one run in the environment:
 
@@ -104,13 +108,15 @@ The same without a terminal: open [Actions > E2E](https://github.com/dsprogrammi
 Runs started by hand do not cancel each other, so several languages can be started in a row.
 Each language and platform is a job of its own, and keeps its results, screenshots, and the Appium log for 14 days.
 
-The apps are not built there: they are the debug builds from the releases named at the top of [`e2e.yml`](../.github/workflows/e2e.yml), so a new release of an app is tested once its version is changed in that file.
+iOS and Android are not built there: they are the debug builds from the releases named at the top of [`e2e.yml`](../.github/workflows/e2e.yml).
+The web is built from the tag named beside them, because its releases have no files.
+A new release of an app is tested once its version is changed in that file.
 
 ## When a run fails
 
 | Where | What |
 |---|---|
-| `build/failures/` | A screenshot and the element tree of the last screen |
+| `build/failures/` | A screenshot and the element tree of the last screen; on the web the tree is the HTML of the page |
 | `build/reports/<language>/<platform>/index.html` | The test report of a JVM language |
 | `build/test-results/<language>/` | The results as JUnit XML, or as TRX for C# |
 | `build/appium.log` | Everything Appium did |

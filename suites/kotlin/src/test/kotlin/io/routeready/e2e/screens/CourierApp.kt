@@ -1,6 +1,5 @@
 package io.routeready.e2e.screens
 
-import io.appium.java_client.AppiumBy
 import io.appium.java_client.AppiumDriver
 import io.appium.java_client.AppiumFluentWait
 import io.routeready.e2e.platform.Launch
@@ -20,18 +19,15 @@ import org.openqa.selenium.interactions.Pause
 import org.openqa.selenium.interactions.PointerInput
 import org.openqa.selenium.interactions.Sequence
 
-private val PRIMARY_ACTION = AppiumBy.id("onboarding.primaryAction")
-private val SECONDARY_ACTION = AppiumBy.id("onboarding.secondaryAction")
-private val ESTIMATE = AppiumBy.id("onboarding.capacityEstimate")
 private val PATIENCE = 60.seconds
 private val REACTION = 3.seconds
 private const val MOST_SWIPES = 12
-private const val MOST_TAPS = 3
+private const val MOST_TRIES = 3
 
 /**
  * What a courier can do in the app and see on the screen.
  *
- * Every element is found by an identifier that iOS and Android share, so this class is the same for both.
+ * Every element is found by an identifier that all platforms share, so this class is the same for each of them.
  */
 class CourierApp(private val platform: Platform) {
     /** Null until the scenario has opened the app. */
@@ -39,6 +35,10 @@ class CourierApp(private val platform: Platform) {
         private set
     private val driver get() = checkNotNull(openDriver) { "The scenario has not opened the app yet" }
     private var previous: Screen? = null
+
+    private val primaryAction = platform.byIdentifier("onboarding.primaryAction")
+    private val secondaryAction = platform.byIdentifier("onboarding.secondaryAction")
+    private val estimate = platform.byIdentifier("onboarding.capacityEstimate")
 
     // What a courier does.
 
@@ -66,7 +66,7 @@ class CourierApp(private val platform: Platform) {
 
     fun changeTransport() {
         expect(Screen.EQUIPMENT_READINESS)
-        driver.findElement(SECONDARY_ACTION).click()
+        driver.findElement(secondaryAction).click()
     }
 
     fun chooseServiceArea(index: Int) {
@@ -83,12 +83,17 @@ class CourierApp(private val platform: Platform) {
 
     fun typeWeeklyHours(hours: String) {
         expect(Screen.WEEKLY_HOURS)
-        with(driver.findElement(platform.textField)) {
-            click()
-            clear()
-            sendKeys(hours)
+        for (attempt in 1..MOST_TRIES) {
+            with(driver.findElement(platform.textField)) {
+                click()
+                clear()
+                sendKeys(hours)
+            }
+            if (happens("the field holds $hours") { enteredHours() == hours }) return platform.finishTyping(driver)
+            // Text typed right after the field was cleared was seen to join the old one, so it is typed again, and the run says so.
+            System.err.println("Attempt $attempt to type $hours left ${enteredHours()} in the field")
         }
-        platform.finishTyping(driver)
+        throw AssertionError("The field does not take $hours")
     }
 
     fun continueToNextStep() = tapPrimaryAction()
@@ -100,7 +105,7 @@ class CourierApp(private val platform: Platform) {
 
     fun startOver() {
         expect(Screen.CAPACITY_SUMMARY)
-        driver.findElement(SECONDARY_ACTION).click()
+        driver.findElement(secondaryAction).click()
     }
 
     fun planAnotherWeek() {
@@ -108,17 +113,17 @@ class CourierApp(private val platform: Platform) {
         tapPrimaryAction()
     }
 
-    /** The Back button of the navigation bar on iOS, and the system Back on Android. */
+    /** The Back button of the navigation bar on iOS, the system Back on Android, and Back of the browser on the web. */
     fun goBack() = driver.navigate().back()
 
-    /** An iPhone keeps the app upright, while an Android phone rearranges the screen. */
+    /** An iPhone keeps the app upright, while an Android phone and a browser rearrange the screen. */
     fun turnTheDevice(orientation: ScreenOrientation) = platform.turn(driver, orientation)
 
     /** Selects or confirms one option without leaving the step. */
     fun tapOption(index: Int) {
         val option = option(index)
         assertTrue(scrollToOption(index), "Option $index of $previous cannot be scrolled into view")
-        for (tap in 1..MOST_TAPS) {
+        for (tap in 1..MOST_TRIES) {
             driver.findElement(option).click()
             if (happens("the option is chosen") { platform.isChosen(driver.findElement(option)) }) return
             // A tap right after a screen opened was seen to get lost, so it is repeated, and the run says so.
@@ -141,21 +146,21 @@ class CourierApp(private val platform: Platform) {
         previous = screen
     }
 
-    fun expectContinueAvailable() = waitUntil("Continue is available on $previous") { driver.findElement(PRIMARY_ACTION).isEnabled }
+    fun expectContinueAvailable() = waitUntil("Continue is available on $previous") { driver.findElement(primaryAction).isEnabled }
 
     fun expectContinueUnavailable(reason: String) =
-        assertFalse(driver.findElement(PRIMARY_ACTION).isEnabled, "Continue should not be available: $reason")
+        assertFalse(driver.findElement(primaryAction).isEnabled, "Continue should not be available: $reason")
 
     /** The summary and the completion screen both show an estimate, for example "48 stops", so it is read only when one is left. */
     fun expectEstimatedStops(stops: Int) {
-        waitUntil("there is one estimate") { driver.findElements(ESTIMATE).size == 1 }
-        val estimate = driver.findElement(ESTIMATE).text
-        assertEquals(stops, estimate.substringBefore(' ').toInt(), "The estimate on $previous")
+        waitUntil("there is one estimate") { driver.findElements(estimate).size == 1 }
+        val shown = driver.findElement(estimate).text
+        assertEquals(stops, shown.substringBefore(' ').toInt(), "The estimate on $previous")
     }
 
     fun expectEnteredHours(hours: String) {
         expect(Screen.WEEKLY_HOURS)
-        waitUntil("the field holds $hours") { driver.findElement(platform.textField).text == hours }
+        waitUntil("the field holds $hours") { enteredHours() == hours }
     }
 
     /** Goes through the whole list and back, so neither end can be out of reach, with Continue staying where it is. */
@@ -166,9 +171,9 @@ class CourierApp(private val platform: Platform) {
         }
     }
 
-    fun expectContinueWithinReach() = assertTrue(isVisible(PRIMARY_ACTION), "Continue is out of reach on $previous")
+    fun expectContinueWithinReach() = assertTrue(isVisible(primaryAction), "Continue is out of reach on $previous")
 
-    /** Going back from the finished plan leaves it finished on iOS and leaves the app on Android, and never reopens the flow. */
+    /** Going back from the finished plan leaves it finished on iOS and the web and leaves the app on Android, and never reopens the flow. */
     fun expectNoWayBackToThePlan() {
         goBack()
         val reopened = happens("the plan is open again") { isVisible(title(Screen.CAPACITY_SUMMARY)) }
@@ -179,7 +184,7 @@ class CourierApp(private val platform: Platform) {
 
     private fun tapPrimaryAction() {
         expectContinueAvailable()
-        driver.findElement(PRIMARY_ACTION).click()
+        driver.findElement(primaryAction).click()
     }
 
     /** Swipes towards the option until its middle is above the action, which stays at the bottom while the list scrolls. */
@@ -193,7 +198,7 @@ class CourierApp(private val platform: Platform) {
     }
 
     private fun isWithinReach(option: By): Boolean {
-        val bottom = driver.findElement(PRIMARY_ACTION).rect.y
+        val bottom = driver.findElement(primaryAction).rect.y
         return driver.findElements(option).filter { it.isDisplayed }.map { it.rect }.any { it.y + it.height / 2 < bottom }
     }
 
@@ -216,9 +221,11 @@ class CourierApp(private val platform: Platform) {
         )
     }
 
-    private fun title(screen: Screen) = AppiumBy.id(screen.identifier)
+    private fun enteredHours() = platform.enteredText(driver.findElement(platform.textField))
 
-    private fun option(index: Int) = AppiumBy.id("onboarding.option.$index")
+    private fun title(screen: Screen) = platform.byIdentifier(screen.identifier)
+
+    private fun option(index: Int) = platform.byIdentifier("onboarding.option.$index")
 
     private fun isVisible(locator: By) = driver.findElements(locator).any { it.isDisplayed }
 

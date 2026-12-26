@@ -5,29 +5,29 @@ import type { Launch } from "./launch.ts";
 import type { Orientation, Platform } from "./platform.ts";
 import { Screen } from "./screen.ts";
 
-const PRIMARY_ACTION = "id:onboarding.primaryAction";
-const SECONDARY_ACTION = "id:onboarding.secondaryAction";
-const ESTIMATE = "id:onboarding.capacityEstimate";
 const PATIENCE = 60_000;
 const REACTION = 3_000;
 const MOST_SWIPES = 12;
-const MOST_TAPS = 3;
-
-const title = (screen: Screen) => `id:onboarding.screen.${screen}`;
-const option = (index: number) => `id:onboarding.option.${index}`;
+const MOST_TRIES = 3;
 
 /**
  * What a courier can do in the app and see on the screen.
  *
- * Every element is found by an identifier that iOS and Android share, so this class is the same for both.
+ * Every element is found by an identifier that all platforms share, so this class is the same for each of them.
  */
 export class CourierApp {
 	private readonly platform: Platform;
+	private readonly primaryAction: string;
+	private readonly secondaryAction: string;
+	private readonly estimate: string;
 	private openDriver?: Browser;
 	private previous?: Screen;
 
 	constructor(platform: Platform) {
 		this.platform = platform;
+		this.primaryAction = platform.byIdentifier("onboarding.primaryAction");
+		this.secondaryAction = platform.byIdentifier("onboarding.secondaryAction");
+		this.estimate = platform.byIdentifier("onboarding.capacityEstimate");
 	}
 
 	get driver(): Browser {
@@ -69,7 +69,7 @@ export class CourierApp {
 
 	async changeTransport(): Promise<void> {
 		await this.expect(Screen.equipmentReadiness);
-		await this.driver.$(SECONDARY_ACTION).click();
+		await this.driver.$(this.secondaryAction).click();
 	}
 
 	async chooseServiceArea(index: number): Promise<void> {
@@ -86,11 +86,19 @@ export class CourierApp {
 
 	async typeWeeklyHours(hours: string): Promise<void> {
 		await this.expect(Screen.weeklyHours);
-		const field = await this.driver.$(this.platform.textField).getElement();
-		await field.click();
-		await field.clearValue();
-		await field.addValue(hours);
-		await this.platform.finishTyping(this.driver);
+		for (let attempt = 1; attempt <= MOST_TRIES; attempt++) {
+			const field = await this.driver.$(this.platform.textField).getElement();
+			await field.click();
+			await field.clearValue();
+			await field.addValue(hours);
+			if (await this.happens(async () => (await this.enteredHours()) === hours, REACTION)) {
+				await this.platform.finishTyping(this.driver);
+				return;
+			}
+			// Text typed right after the field was cleared was seen to join the old one, so it is typed again, and the run says so.
+			console.error(`Attempt ${attempt} to type ${hours} left ${await this.enteredHours()} in the field`);
+		}
+		assert.fail(`The field does not take ${hours}`);
 	}
 
 	async continueToNextStep(): Promise<void> {
@@ -104,7 +112,7 @@ export class CourierApp {
 
 	async startOver(): Promise<void> {
 		await this.expect(Screen.capacitySummary);
-		await this.driver.$(SECONDARY_ACTION).click();
+		await this.driver.$(this.secondaryAction).click();
 	}
 
 	async planAnotherWeek(): Promise<void> {
@@ -112,12 +120,12 @@ export class CourierApp {
 		await this.tapPrimaryAction();
 	}
 
-	/** The Back button of the navigation bar on iOS, and the system Back on Android. */
+	/** The Back button of the navigation bar on iOS, the system Back on Android, and Back of the browser on the web. */
 	async goBack(): Promise<void> {
 		await this.driver.back();
 	}
 
-	/** An iPhone keeps the app upright, while an Android phone rearranges the screen. */
+	/** An iPhone keeps the app upright, while an Android phone and a browser rearrange the screen. */
 	async turnTheDevice(orientation: Orientation): Promise<void> {
 		await this.platform.turn(this.driver, orientation);
 	}
@@ -125,9 +133,9 @@ export class CourierApp {
 	/** Selects or confirms one option without leaving the step. */
 	async tapOption(index: number): Promise<void> {
 		assert.ok(await this.scrollToOption(index), `Option ${index} of ${this.previous} cannot be scrolled into view`);
-		for (let tap = 1; tap <= MOST_TAPS; tap++) {
-			await this.driver.$(option(index)).click();
-			if (await this.becomesChosen(option(index))) return;
+		for (let tap = 1; tap <= MOST_TRIES; tap++) {
+			await this.driver.$(this.option(index)).click();
+			if (await this.becomesChosen(this.option(index))) return;
 			// A tap right after a screen opened was seen to get lost, so it is repeated, and the run says so.
 			console.error(`Tap ${tap} on option ${index} of ${this.previous} chose nothing`);
 		}
@@ -144,8 +152,8 @@ export class CourierApp {
 	async expect(screen: Screen): Promise<void> {
 		const left = this.previous;
 		if (screen === left) return;
-		await this.waitUntil(`the ${screen} screen is open`, () => this.isVisible(title(screen)));
-		if (left) await this.waitUntil(`the ${left} screen is gone`, async () => !(await this.isVisible(title(left))));
+		await this.waitUntil(`the ${screen} screen is open`, () => this.isVisible(this.title(screen)));
+		if (left) await this.waitUntil(`the ${left} screen is gone`, async () => !(await this.isVisible(this.title(left))));
 		this.previous = screen;
 	}
 
@@ -159,14 +167,14 @@ export class CourierApp {
 
 	/** The summary and the completion screen both show an estimate, for example "48 stops", so it is read only when one is left. */
 	async expectEstimatedStops(stops: number): Promise<void> {
-		await this.waitUntil("there is one estimate", async () => (await this.driver.$$(ESTIMATE).length) === 1);
-		const estimate = await this.driver.$(ESTIMATE).getText();
+		await this.waitUntil("there is one estimate", async () => (await this.driver.$$(this.estimate).length) === 1);
+		const estimate = await this.driver.$(this.estimate).getText();
 		assert.equal(Number.parseInt(estimate, 10), stops, `The estimate on ${this.previous}`);
 	}
 
 	async expectEnteredHours(hours: string): Promise<void> {
 		await this.expect(Screen.weeklyHours);
-		await this.waitUntil(`the field holds ${hours}`, async () => (await this.driver.$(this.platform.textField).getText()) === hours);
+		await this.waitUntil(`the field holds ${hours}`, async () => (await this.enteredHours()) === hours);
 	}
 
 	/** Goes through the whole list and back, so neither end can be out of reach, with Continue staying where it is. */
@@ -179,25 +187,29 @@ export class CourierApp {
 	}
 
 	async expectContinueWithinReach(): Promise<void> {
-		assert.ok(await this.isVisible(PRIMARY_ACTION), `Continue is out of reach on ${this.previous}`);
+		assert.ok(await this.isVisible(this.primaryAction), `Continue is out of reach on ${this.previous}`);
 	}
 
-	/** Going back from the finished plan leaves it finished on iOS and leaves the app on Android, and never reopens the flow. */
+	/** Going back from the finished plan leaves it finished on iOS and the web and leaves the app on Android, and never reopens the flow. */
 	async expectNoWayBackToThePlan(): Promise<void> {
 		await this.goBack();
-		const reopened = await this.happens(() => this.isVisible(title(Screen.capacitySummary)), REACTION);
+		const reopened = await this.happens(() => this.isVisible(this.title(Screen.capacitySummary)), REACTION);
 		assert.equal(reopened, false, "Back reopened the plan after it was finished");
 	}
 
 	// How it is done.
 
+	private async enteredHours(): Promise<string> {
+		return this.platform.enteredText(await this.driver.$(this.platform.textField).getElement());
+	}
+
 	private canContinue(): Promise<boolean> {
-		return this.driver.$(PRIMARY_ACTION).isEnabled();
+		return this.driver.$(this.primaryAction).isEnabled();
 	}
 
 	private async tapPrimaryAction(): Promise<void> {
 		await this.expectContinueAvailable();
-		await this.driver.$(PRIMARY_ACTION).click();
+		await this.driver.$(this.primaryAction).click();
 	}
 
 	private becomesChosen(locator: string): Promise<boolean> {
@@ -207,15 +219,15 @@ export class CourierApp {
 	/** Swipes towards the option until its middle is above the action, which stays at the bottom while the list scrolls. */
 	private async scrollToOption(index: number): Promise<boolean> {
 		for (let swipe = 0; swipe <= MOST_SWIPES; swipe++) {
-			if (await this.isWithinReach(option(index))) return true;
-			const isAbove = index === 0 || (await this.isWithinReach(option(index + 1)));
+			if (await this.isWithinReach(this.option(index))) return true;
+			const isAbove = index === 0 || (await this.isWithinReach(this.option(index + 1)));
 			await (isAbove ? this.swipe(0.4, 0.6) : this.swipe(0.6, 0.4));
 		}
 		return false;
 	}
 
 	private async isWithinReach(locator: string): Promise<boolean> {
-		const bottom = await this.driver.$(PRIMARY_ACTION).getLocation("y");
+		const bottom = await this.driver.$(this.primaryAction).getLocation("y");
 		for (const element of await this.driver.$$(locator).getElements()) {
 			if (!(await element.isDisplayed())) continue;
 			const { y } = await element.getLocation();
@@ -237,6 +249,14 @@ export class CourierApp {
 			.pause(200)
 			.up()
 			.perform();
+	}
+
+	private title(screen: Screen): string {
+		return this.platform.byIdentifier(`onboarding.screen.${screen}`);
+	}
+
+	private option(index: number): string {
+		return this.platform.byIdentifier(`onboarding.option.${index}`);
 	}
 
 	private async isVisible(locator: string): Promise<boolean> {

@@ -4,9 +4,9 @@ require_relative "launch"
 
 # What a courier can do in the app and see on the screen.
 #
-# Every element is found by an identifier that iOS and Android share, so this class is the same for both.
+# Every element is found by an identifier that all platforms share, so this class is the same for each of them.
 class CourierApp
-  # The screens of the app, each with the identifier its title carries on both platforms.
+  # The screens of the app, each with the identifier its title carries on every platform.
   SCREENS = {
     welcome: "onboarding.screen.welcome",
     transport_mode: "onboarding.screen.transportMode",
@@ -17,13 +17,10 @@ class CourierApp
     setup_complete: "onboarding.screen.setupComplete"
   }.freeze
 
-  PRIMARY_ACTION = { id: "onboarding.primaryAction" }.freeze
-  SECONDARY_ACTION = { id: "onboarding.secondaryAction" }.freeze
-  ESTIMATE = { id: "onboarding.capacityEstimate" }.freeze
   PATIENCE = 60
   REACTION = 3
   MOST_SWIPES = 12
-  MOST_TAPS = 3
+  MOST_TRIES = 3
 
   # An expectation of a scenario that the app has not met.
   class Unmet < StandardError; end
@@ -64,7 +61,7 @@ class CourierApp
 
   def change_transport
     expect(:equipment_readiness)
-    driver.find_element(SECONDARY_ACTION).click
+    driver.find_element(secondary_action).click
   end
 
   def choose_service_area(index)
@@ -81,11 +78,17 @@ class CourierApp
 
   def type_weekly_hours(hours)
     expect(:weekly_hours)
-    field = driver.find_element(@platform.text_field)
-    field.click
-    field.clear
-    field.send_keys(hours)
-    @platform.finish_typing(driver)
+    1.upto(MOST_TRIES) do |attempt|
+      field = driver.find_element(@platform.text_field)
+      field.click
+      field.clear
+      field.send_keys(hours)
+      return @platform.finish_typing(driver) if happens?(REACTION) { entered_hours == hours }
+
+      # Text typed right after the field was cleared was seen to join the old one, so it is typed again, and the run says so.
+      warn "Attempt #{attempt} to type #{hours} left #{entered_hours} in the field"
+    end
+    raise Unmet, "The field does not take #{hours}"
   end
 
   def continue_to_next_step = tap_primary_action
@@ -97,7 +100,7 @@ class CourierApp
 
   def start_over
     expect(:capacity_summary)
-    driver.find_element(SECONDARY_ACTION).click
+    driver.find_element(secondary_action).click
   end
 
   def plan_another_week
@@ -105,16 +108,16 @@ class CourierApp
     tap_primary_action
   end
 
-  # The Back button of the navigation bar on iOS, and the system Back on Android.
+  # The Back button of the navigation bar on iOS, the system Back on Android, and Back of the browser on the web.
   def go_back = driver.back
 
-  # An iPhone keeps the app upright, while an Android phone rearranges the screen.
+  # An iPhone keeps the app upright, while an Android phone and a browser rearrange the screen.
   def turn_the_device(orientation) = @platform.turn(driver, orientation)
 
   # Selects or confirms one option without leaving the step.
   def tap_option(index)
     scroll_to_option(index)
-    1.upto(MOST_TAPS) do |tap|
+    1.upto(MOST_TRIES) do |tap|
       driver.find_element(option(index)).click
       return if happens?(REACTION) { @platform.chosen?(driver.find_element(option(index))) }
 
@@ -147,14 +150,14 @@ class CourierApp
 
   # The summary and the completion screen both show an estimate, for example "48 stops", so it is read only when one is left.
   def expect_estimated_stops(stops)
-    wait_until("there is one estimate") { driver.find_elements(ESTIMATE).size == 1 }
-    estimate = driver.find_element(ESTIMATE).text
-    check(estimate.to_i == stops, "The estimate on #{@previous} is #{estimate} and not #{stops}")
+    wait_until("there is one estimate") { driver.find_elements(estimate).size == 1 }
+    shown = driver.find_element(estimate).text
+    check(shown.to_i == stops, "The estimate on #{@previous} is #{shown} and not #{stops}")
   end
 
   def expect_entered_hours(hours)
     expect(:weekly_hours)
-    wait_until("the field holds #{hours}") { driver.find_element(@platform.text_field).text == hours }
+    wait_until("the field holds #{hours}") { entered_hours == hours }
   end
 
   # Goes through the whole list and back, so neither end can be out of reach, with Continue staying where it is.
@@ -166,10 +169,10 @@ class CourierApp
   end
 
   def expect_continue_within_reach
-    check(visible?(PRIMARY_ACTION), "Continue is out of reach on #{@previous}")
+    check(visible?(primary_action), "Continue is out of reach on #{@previous}")
   end
 
-  # Going back from the finished plan leaves it finished on iOS and leaves the app on Android, and never reopens the flow.
+  # Going back from the finished plan leaves it finished on iOS and the web and leaves the app on Android, and never reopens the flow.
   def expect_no_way_back_to_the_plan
     go_back
     reopened = happens?(REACTION) { visible?(title(:capacity_summary)) }
@@ -178,17 +181,25 @@ class CourierApp
 
   private
 
-  def title(screen) = { id: SCREENS.fetch(screen) }
+  def primary_action = @platform.by_identifier("onboarding.primaryAction")
 
-  def option(index) = { id: "onboarding.option.#{index}" }
+  def secondary_action = @platform.by_identifier("onboarding.secondaryAction")
 
-  def can_continue? = driver.find_element(PRIMARY_ACTION).enabled?
+  def estimate = @platform.by_identifier("onboarding.capacityEstimate")
+
+  def title(screen) = @platform.by_identifier(SCREENS.fetch(screen))
+
+  def option(index) = @platform.by_identifier("onboarding.option.#{index}")
+
+  def entered_hours = @platform.entered_text(driver.find_element(@platform.text_field))
+
+  def can_continue? = driver.find_element(primary_action).enabled?
 
   def visible?(locator) = driver.find_elements(locator).any?(&:displayed?)
 
   def tap_primary_action
     expect_continue_available
-    driver.find_element(PRIMARY_ACTION).click
+    driver.find_element(primary_action).click
   end
 
   # Swipes towards the option until its middle is above the action, which stays at the bottom while the list scrolls.
@@ -203,7 +214,7 @@ class CourierApp
   end
 
   def within_reach?(option)
-    bottom = driver.find_element(PRIMARY_ACTION).rect.y
+    bottom = driver.find_element(primary_action).rect.y
     driver.find_elements(option).select(&:displayed?).map(&:rect).any? { |frame| frame.y + frame.height / 2 < bottom }
   end
 

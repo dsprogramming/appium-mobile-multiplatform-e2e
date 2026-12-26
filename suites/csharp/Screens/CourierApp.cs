@@ -10,18 +10,18 @@ namespace RouteReady.E2E.Screens;
 
 /// <summary>
 /// What a courier can do in the app and see on the screen.
-/// Every element is found by an identifier that iOS and Android share, so this class is the same for both.
+/// Every element is found by an identifier that all platforms share, so this class is the same for each of them.
 /// </summary>
 public sealed class CourierApp(Platform platform)
 {
     private const int MostSwipes = 12;
-    private const int MostTaps = 3;
-    private static readonly By PrimaryAction = MobileBy.Id("onboarding.primaryAction");
-    private static readonly By SecondaryAction = MobileBy.Id("onboarding.secondaryAction");
-    private static readonly By Estimate = MobileBy.Id("onboarding.capacityEstimate");
+    private const int MostTries = 3;
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan Reaction = TimeSpan.FromSeconds(3);
 
+    private readonly By primaryAction = platform.ByIdentifier("onboarding.primaryAction");
+    private readonly By secondaryAction = platform.ByIdentifier("onboarding.secondaryAction");
+    private readonly By estimate = platform.ByIdentifier("onboarding.capacityEstimate");
     private Screen? previous;
 
     /// <summary>Null until the scenario has opened the app.</summary>
@@ -65,7 +65,7 @@ public sealed class CourierApp(Platform platform)
     public void ChangeTransport()
     {
         Expect(Screen.EquipmentReadiness);
-        Driver.FindElement(SecondaryAction).Click();
+        Driver.FindElement(secondaryAction).Click();
     }
 
     public void ChooseServiceArea(int index)
@@ -85,11 +85,21 @@ public sealed class CourierApp(Platform platform)
     public void TypeWeeklyHours(string hours)
     {
         Expect(Screen.WeeklyHours);
-        var field = Driver.FindElement(platform.TextField);
-        field.Click();
-        field.Clear();
-        field.SendKeys(hours);
-        platform.FinishTyping(Driver);
+        for (var attempt = 1; attempt <= MostTries; attempt++)
+        {
+            var field = Driver.FindElement(platform.TextField);
+            field.Click();
+            field.Clear();
+            field.SendKeys(hours);
+            if (Happens(() => EnteredHours() == hours, Reaction))
+            {
+                platform.FinishTyping(Driver);
+                return;
+            }
+            // Text typed right after the field was cleared was seen to join the old one, so it is typed again, and the run says so.
+            TestContext.Progress.WriteLine($"Attempt {attempt} to type {hours} left {EnteredHours()} in the field");
+        }
+        Assert.Fail($"The field does not take {hours}");
     }
 
     public void ContinueToNextStep() => TapPrimaryAction();
@@ -103,7 +113,7 @@ public sealed class CourierApp(Platform platform)
     public void StartOver()
     {
         Expect(Screen.CapacitySummary);
-        Driver.FindElement(SecondaryAction).Click();
+        Driver.FindElement(secondaryAction).Click();
     }
 
     public void PlanAnotherWeek()
@@ -112,17 +122,17 @@ public sealed class CourierApp(Platform platform)
         TapPrimaryAction();
     }
 
-    /// <summary>The Back button of the navigation bar on iOS, and the system Back on Android.</summary>
+    /// <summary>The Back button of the navigation bar on iOS, the system Back on Android, and Back of the browser on the web.</summary>
     public void GoBack() => Driver.Navigate().Back();
 
-    /// <summary>An iPhone keeps the app upright, while an Android phone rearranges the screen.</summary>
+    /// <summary>An iPhone keeps the app upright, while an Android phone and a browser rearrange the screen.</summary>
     public void TurnTheDevice(ScreenOrientation orientation) => platform.Turn(Driver, orientation);
 
     /// <summary>Selects or confirms one option without leaving the step.</summary>
     public void TapOption(int index)
     {
         ScrollToOption(index);
-        for (var tap = 1; tap <= MostTaps; tap++)
+        for (var tap = 1; tap <= MostTries; tap++)
         {
             Driver.FindElement(Option(index)).Click();
             if (Happens(() => platform.IsChosen(Driver.FindElement(Option(index))), Reaction)) return;
@@ -154,15 +164,15 @@ public sealed class CourierApp(Platform platform)
     /// <summary>The summary and the completion screen both show an estimate, for example "48 stops", so it is read only when one is left.</summary>
     public void ExpectEstimatedStops(int stops)
     {
-        WaitUntil("there is one estimate", () => Driver.FindElements(Estimate).Count == 1);
-        var estimate = Driver.FindElement(Estimate).Text;
-        Assert.That(int.Parse(estimate.Split()[0]), Is.EqualTo(stops), $"The estimate on {previous}");
+        WaitUntil("there is one estimate", () => Driver.FindElements(estimate).Count == 1);
+        var shown = Driver.FindElement(estimate).Text;
+        Assert.That(int.Parse(shown.Split()[0]), Is.EqualTo(stops), $"The estimate on {previous}");
     }
 
     public void ExpectEnteredHours(string hours)
     {
         Expect(Screen.WeeklyHours);
-        WaitUntil($"the field holds {hours}", () => Driver.FindElement(platform.TextField).Text == hours);
+        WaitUntil($"the field holds {hours}", () => EnteredHours() == hours);
     }
 
     /// <summary>Goes through the whole list and back, so neither end can be out of reach, with Continue staying where it is.</summary>
@@ -175,9 +185,9 @@ public sealed class CourierApp(Platform platform)
         }
     }
 
-    public void ExpectContinueWithinReach() => Assert.That(IsVisible(PrimaryAction), $"Continue is out of reach on {previous}");
+    public void ExpectContinueWithinReach() => Assert.That(IsVisible(primaryAction), $"Continue is out of reach on {previous}");
 
-    /// <summary>Going back from the finished plan leaves it finished on iOS and leaves the app on Android, and never reopens the flow.</summary>
+    /// <summary>Going back from the finished plan leaves it finished on iOS and the web and leaves the app on Android, and never reopens the flow.</summary>
     public void ExpectNoWayBackToThePlan()
     {
         GoBack();
@@ -187,12 +197,14 @@ public sealed class CourierApp(Platform platform)
 
     // How it is done.
 
-    private bool CanContinue() => Driver.FindElement(PrimaryAction).Enabled;
+    private string EnteredHours() => platform.EnteredText(Driver.FindElement(platform.TextField));
+
+    private bool CanContinue() => Driver.FindElement(primaryAction).Enabled;
 
     private void TapPrimaryAction()
     {
         ExpectContinueAvailable();
-        Driver.FindElement(PrimaryAction).Click();
+        Driver.FindElement(primaryAction).Click();
     }
 
     /// <summary>Swipes towards the option until its middle is above the action, which stays at the bottom while the list scrolls.</summary>
@@ -209,7 +221,7 @@ public sealed class CourierApp(Platform platform)
 
     private bool IsWithinReach(By option)
     {
-        var bottom = Driver.FindElement(PrimaryAction).Location.Y;
+        var bottom = Driver.FindElement(primaryAction).Location.Y;
         return Driver.FindElements(option).Where(element => element.Displayed).Any(element => element.Location.Y + element.Size.Height / 2 < bottom);
     }
 
@@ -228,13 +240,13 @@ public sealed class CourierApp(Platform platform)
         Driver.PerformActions([drag]);
     }
 
-    private static By Title(Screen screen)
+    private By Title(Screen screen)
     {
         var name = screen.ToString();
-        return MobileBy.Id($"onboarding.screen.{char.ToLowerInvariant(name[0])}{name[1..]}");
+        return platform.ByIdentifier($"onboarding.screen.{char.ToLowerInvariant(name[0])}{name[1..]}");
     }
 
-    private static By Option(int index) => MobileBy.Id($"onboarding.option.{index}");
+    private By Option(int index) => platform.ByIdentifier($"onboarding.option.{index}");
 
     private bool IsVisible(By locator) => Driver.FindElements(locator).Any(element => element.Displayed);
 

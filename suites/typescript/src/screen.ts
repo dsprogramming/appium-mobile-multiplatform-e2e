@@ -1,4 +1,4 @@
-/** The screens of the app, each with the name in the identifier that its title carries on both platforms. */
+/** The screens of the app, each with the name in the identifier that its title carries on every platform. */
 export const Screen = {
 	welcome: "welcome",
 	transportMode: "transportMode",

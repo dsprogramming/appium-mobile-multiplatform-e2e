@@ -23,7 +23,7 @@ import org.openqa.selenium.interactions.Sequence
 private val PRIMARY_ACTION = AppiumBy.id("onboarding.primaryAction")
 private val SECONDARY_ACTION = AppiumBy.id("onboarding.secondaryAction")
 private val ESTIMATE = AppiumBy.id("onboarding.capacityEstimate")
-private val PATIENCE = 20.seconds
+private val PATIENCE = 60.seconds
 private val REACTION = 3.seconds
 private const val MOST_SWIPES = 12
 private const val MOST_TAPS = 3

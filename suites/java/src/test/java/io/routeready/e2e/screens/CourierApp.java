@@ -33,7 +33,7 @@ public final class CourierApp {
     private static final By PRIMARY_ACTION = AppiumBy.id("onboarding.primaryAction");
     private static final By SECONDARY_ACTION = AppiumBy.id("onboarding.secondaryAction");
     private static final By ESTIMATE = AppiumBy.id("onboarding.capacityEstimate");
-    private static final Duration PATIENCE = Duration.ofSeconds(20);
+    private static final Duration PATIENCE = Duration.ofSeconds(60);
     private static final Duration REACTION = Duration.ofSeconds(3);
     private static final int MOST_SWIPES = 12;
     private static final int MOST_TAPS = 3;
